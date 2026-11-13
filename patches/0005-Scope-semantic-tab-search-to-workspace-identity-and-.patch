@@ -1,0 +1,219 @@
+From 1a05146dbb30aa571f8e3f33e59f8423eb39eae6 Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Fri, 13 Nov 2026 20:34:18 +0100
+Subject: [PATCH] Scope semantic tab search to workspace identity and reject
+ stale results
+
+---
+ browser/frankenbrowser/BUILD.gn               | 10 ++++
+ .../frankenbrowser/workspace_browsertest.cc   | 54 +++++++++++++++++++
+ browser/history_embeddings/BUILD.gn           |  3 ++
+ browser/history_embeddings/open_tab_search.cc | 42 ++++++++++++++-
+ 4 files changed, 108 insertions(+), 1 deletion(-)
+
+diff --git a/browser/frankenbrowser/BUILD.gn b/browser/frankenbrowser/BUILD.gn
+index 53d411c03..0b5d9d085 100644
+--- a/browser/frankenbrowser/BUILD.gn
++++ b/browser/frankenbrowser/BUILD.gn
+@@ -3,6 +3,7 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
++import("//brave/components/local_ai/buildflags/buildflags.gni")
+ import("//testing/test.gni")
+ 
+ source_set("workspaces") {
+@@ -46,6 +47,7 @@ source_set("browser_tests") {
+     "//base/test:test_support",
+     "//brave/components/containers/content/browser",
+     "//brave/components/containers/core/common",
++    "//brave/components/local_ai/buildflags",
+     "//chrome/browser/autocomplete",
+     "//chrome/browser/ui:browser_window_header",
+     "//chrome/browser/ui/tabs:tab_strip",
+@@ -62,6 +64,14 @@ source_set("browser_tests") {
+     "//services/network/public/mojom",
+     "//ui/base",
+   ]
++  if (enable_local_ai) {
++    deps += [
++      "//brave/browser/history_embeddings:open_tab_search",
++      "//brave/components/history_embeddings:test_support",
++      "//chrome/browser/history",
++      "//components/keyed_service/core",
++    ]
++  }
+ }
+ 
+ # Reuse Brave's real browser harness without compiling unrelated test suites.
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+index 61b7659ae..9e2598ff6 100644
+--- a/browser/frankenbrowser/workspace_browsertest.cc
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -14,6 +14,7 @@
+ #include "brave/components/containers/content/browser/storage_partition_utils.h"
+ #include "brave/components/containers/core/common/features.h"
+ #include "brave/components/frankenbrowser/workspaces/workspace_service.h"
++#include "brave/components/local_ai/buildflags/buildflags.h"
+ #include "chrome/browser/autocomplete/tab_matcher_desktop.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/browser_window.h"
+@@ -35,6 +36,15 @@
+ #include "services/network/public/mojom/cookie_manager.mojom.h"
+ #include "ui/base/window_open_disposition.h"
+ 
++#if BUILDFLAG(ENABLE_LOCAL_AI)
++#include "base/task/cancelable_task_tracker.h"
++#include "brave/browser/history_embeddings/open_tab_search.h"
++#include "brave/components/history_embeddings/test/fake_history_embeddings_search.h"
++#include "chrome/browser/history/history_service_factory.h"
++#include "components/history/core/browser/history_service.h"
++#include "components/keyed_service/core/service_access_type.h"
++#endif
++
+ namespace frankenbrowser {
+ namespace {
+ 
+@@ -252,6 +262,50 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+   }));
+ }
+ 
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       SemanticTabSearchStaysInsideWorkspace) {
++#if BUILDFLAG(ENABLE_LOCAL_AI)
++  ASSERT_TRUE(service());
++  const auto home = service()->model().active()->id;
++  OpenTab();
++  const auto work = service()->Create("Work");
++  ASSERT_TRUE(work);
++  ASSERT_TRUE(service()->Activate(*work));
++  auto* work_contents = OpenTab();
++  auto* history = HistoryServiceFactory::GetForProfile(
++      browser()->GetProfile(), ServiceAccessType::EXPLICIT_ACCESS);
++  ASSERT_TRUE(history);
++  base::CancelableTaskTracker tracker;
++  base::test::TestFuture<history::QueryURLResult> query;
++  history->QueryURL(work_contents->GetLastCommittedURL(), query.GetCallback(),
++                    &tracker);
++  const auto url_result = query.Take();
++  ASSERT_TRUE(url_result.success);
++  ai_chat::FakeHistoryEmbeddingsSearch ranker;
++  ranker.SetScoredRows({ai_chat::FakeHistoryEmbeddingsSearch::MakeRow(
++      url_result.row.id(), work_contents->GetLastCommittedURL(), u"Match",
++      base::Time::Now(), 1.0f)});
++  using Matches = std::vector<history_embeddings::OpenTabInfo>;
++  base::test::TestFuture<Matches> matches;
++  history_embeddings::SearchOpenTabsByContent(browser()->GetProfile(), history,
++                                              ranker.GetWeakPtr(), "match",
++                                              matches.GetCallback(), &tracker);
++  const auto result = matches.Take();
++  ASSERT_EQ(result.size(), 1u);
++  EXPECT_EQ(result[0].tab_id, tabs::TabInterface::GetFromContents(work_contents)
++                                  ->GetHandle()
++                                  .raw_value());
++  base::test::TestFuture<Matches> after_switch;
++  history_embeddings::SearchOpenTabsByContent(
++      browser()->GetProfile(), history, ranker.GetWeakPtr(), "match",
++      after_switch.GetCallback(), &tracker);
++  ASSERT_TRUE(service()->Activate(home));
++  EXPECT_TRUE(after_switch.Take().empty());
++#else
++  GTEST_SKIP() << "Semantic tab search is disabled in this build";
++#endif
++}
++
+ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, PRE_RestartKeepsWorkspaceLogins) {
+   ASSERT_TRUE(service());
+   const auto home = service()->model().active()->id;
+diff --git a/browser/history_embeddings/BUILD.gn b/browser/history_embeddings/BUILD.gn
+index 2726cbe2a..753cbf0f0 100644
+--- a/browser/history_embeddings/BUILD.gn
++++ b/browser/history_embeddings/BUILD.gn
+@@ -49,6 +49,9 @@ source_set("open_tab_search") {
+   ]
+ 
+   deps = [
++    "//brave/components/containers/content/browser",
++    "//brave/components/frankenbrowser/workspaces:features",
++    "//brave/components/frankenbrowser/workspaces:prefs",
+     "//chrome/browser/profiles",
+     "//chrome/browser/ui/browser_window",
+     "//chrome/browser/ui/tabs:tab_strip",
+diff --git a/browser/history_embeddings/open_tab_search.cc b/browser/history_embeddings/open_tab_search.cc
+index 5b8f3a61e..dd2de258d 100644
+--- a/browser/history_embeddings/open_tab_search.cc
++++ b/browser/history_embeddings/open_tab_search.cc
+@@ -18,6 +18,9 @@
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/task/cancelable_task_tracker.h"
+ #include "base/task/sequenced_task_runner.h"
++#include "brave/components/containers/content/browser/storage_partition_utils.h"
++#include "brave/components/frankenbrowser/workspaces/features.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_prefs.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+@@ -50,8 +53,22 @@ bool ShouldTrackBrowser(Profile* profile, BrowserWindowInterface* browser) {
+ // regular-type windows tracked by the tab_search feature.
+ std::vector<OpenTabInfo> SnapshotOpenTabs(Profile* profile) {
+   std::vector<OpenTabInfo> tabs;
++  std::string active_container;
++  if (base::FeatureList::IsEnabled(frankenbrowser::kIsolatedWorkspaces)) {
++    auto snapshot = frankenbrowser::LoadWorkspacePrefs(*profile->GetPrefs());
++    if (!snapshot || snapshot->active_id.empty()) {
++      return tabs;
++    }
++    for (const auto& workspace : snapshot->workspaces) {
++      if (workspace.id == snapshot->active_id) {
++        active_container = workspace.container_id;
++        break;
++      }
++    }
++  }
+   GlobalBrowserCollection::GetInstance()->ForEach(
+-      [profile, &tabs](BrowserWindowInterface* browser_window) {
++      [profile, &tabs,
++       &active_container](BrowserWindowInterface* browser_window) {
+         if (!ShouldTrackBrowser(profile, browser_window)) {
+           return true;
+         }
+@@ -70,6 +87,11 @@ std::vector<OpenTabInfo> SnapshotOpenTabs(Profile* profile) {
+           if (!contents) {
+             continue;
+           }
++          if (!active_container.empty() &&
++              containers::GetContainerIdForWebContents(contents) !=
++                  active_container) {
++            continue;
++          }
+           GURL url = contents->GetLastCommittedURL();
+           if (!url.SchemeIsHTTPOrHTTPS()) {
+             continue;
+@@ -158,6 +180,24 @@ void SearchOpenTabsByContent(
+     std::string query,
+     RankedOpenTabsCallback callback,
+     base::CancelableTaskTracker* task_tracker) {
++  if (base::FeatureList::IsEnabled(frankenbrowser::kIsolatedWorkspaces)) {
++    auto snapshot = frankenbrowser::LoadWorkspacePrefs(*profile->GetPrefs());
++    const std::string requested_workspace = snapshot ? snapshot->active_id : "";
++    callback = base::BindOnce(
++        [](base::WeakPtr<Profile> profile, std::string workspace,
++           RankedOpenTabsCallback callback, std::vector<OpenTabInfo> tabs) {
++          auto snapshot =
++              profile ? frankenbrowser::LoadWorkspacePrefs(*profile->GetPrefs())
++                      : std::nullopt;
++          // Ranking is asynchronous: never deliver the previous workspace's
++          // tab metadata after a switch or deletion.
++          if (!snapshot || snapshot->active_id != workspace) {
++            tabs.clear();
++          }
++          std::move(callback).Run(std::move(tabs));
++        },
++        profile->GetWeakPtr(), requested_workspace, std::move(callback));
++  }
+   std::vector<OpenTabInfo> tabs = SnapshotOpenTabs(profile);
+   // No tracked tabs to rank against — `SnapshotOpenTabs` only keeps
+   // tracked-browser HTTP(S) tabs, so non-normal windows, other profiles and
+-- 
+2.56.0
+

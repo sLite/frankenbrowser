@@ -1,0 +1,9 @@
+FROM docker.io/library/node:24-bookworm-slim AS node_runtime
+FROM docker.io/library/ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3 sudo file lsb-release git curl xz-utils ninja-build pkg-config && rm -rf /var/lib/apt/lists/*
+COPY install-build-deps.py /tmp/install-build-deps.py
+RUN python3 /tmp/install-build-deps.py --no-prompt --no-arm --no-chromeos-fonts && rm /tmp/install-build-deps.py
+COPY --from=node_runtime /usr/local/ /usr/local/
+RUN npm install --global pnpm@11.11.0
+WORKDIR /workspace/brave/src

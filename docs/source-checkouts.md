@@ -1,92 +1,132 @@
 # Source checkouts and build preparation
 
-Inspected on 2026-11-13. Exact commits are recorded in `../sources.lock.json`.
+Pinned source revisions are in `sources.lock.json`. The independent checkouts
+are ignored by the project repository; exported Brave commits are in `patches/`.
 
 | Checkout | Upstream | Purpose |
 | --- | --- | --- |
-| `zen/` | https://github.com/zen-browser/desktop | Zen interface, Firefox patches, preferences, tests, assets |
-| `brave/src/brave/` | https://github.com/brave/brave-core | Brave implementation, Chromium patches, build orchestration |
+| `zen/` | https://github.com/zen-browser/desktop | Unmodified interface reference |
+| `brave/src/` | https://chromium.googlesource.com/chromium/src | Chromium 158.0.8127.37 and matching DEPS |
+| `brave/src/brave/` | https://github.com/brave/brave-core | Brave 1.102.8 and Frankenbrowser implementation |
 
-Both were cloned using `git clone --depth 1`. This includes tracked source at
-HEAD, not full history. Use targeted fetches when history becomes necessary.
-`brave/brave-browser` is the issues/releases/wiki repository; Brave's actual
-implementation is in `brave-core`, so a duplicate checkout is unnecessary.
+Chromium, transitive DEPS, Brave dependencies, JS packages and the pinned
+compiler/GN/Rust/Python toolchains have been fetched. Brave patches have been
+applied. Firefox was not downloaded; Zen remains a reference checkout.
 
-The inspected revisions specify Brave 1.102.8 / Chromium 158.0.8127.37 and
-Zen's Firefox dependency 160.0. These are development snapshots, not a claim
-that the default branches are stable releases. Select and test a suitable
-release baseline before distribution, updating the lock deliberately.
+These are development snapshots, not a selected distribution release baseline.
+The Brave checkout began shallow; its history was deepened enough to find the
+release commit required by Chromium's build-timestamp generator. Do not change
+revisions implicitly while updating dependencies.
 
-## What has and has not been fetched
+## Linux container build
 
-Present: both product source repositories, including Brave's vendored tracked
-files. Both working trees were clean after cloning.
+The host is openSUSE Tumbleweed with 32 CPUs, approximately 30 GiB RAM and ample
+disk. Chromium's supported Ubuntu build environment is provided by a local
+rootless Podman image; host packages and existing browser profiles are untouched.
 
-Not yet present: Chromium itself and its transitive DEPS checkouts, depot_tools,
-build toolchain downloads, npm/pnpm dependencies, Zen's generated Firefox tree,
-or compiled binaries. Fetch the engine through the matching Brave bootstrap;
-do not clone an unrelated latest Chromium next to it. Full dependency sync and
-compilation belong to milestone 1, rather than the architecture inspection.
-
-## Host observations
-
-- openSUSE Tumbleweed, x86 Linux environment; verify target architecture at bootstrap.
-- Approximately 1.3 TiB free disk space at inspection.
-- Approximately 30 GiB RAM total, 5.9 GiB available at inspection; swap already in use.
-- Node 24.22.1, npm 11.19.1, Git 2.56.0; Python, clang and ninja on PATH.
-- pnpm absent from PATH; Docker and Podman commands available, execution not tested.
-
-The checked-out Brave package requires Node >=24.16.0 and <27 and pnpm >=11.11.0.
-Node meets that constraint. Provision a compatible pnpm version and record its
-exact version for reproducibility. The public Linux guide's dependency script
-is Debian/Ubuntu-oriented. Prefer a documented supported Linux container build
-environment on this host, with a persistent source/output volume and correct
-UID ownership; first verify runtime permissions and GUI/GPU access. Alternatively,
-map dependencies explicitly to openSUSE. Do not run apt commands on the host.
-
-Budget several hundred GB for Chromium, dependencies and build output; measure
-actual use. Start compilation with low concurrency given current available RAM;
-choose the concrete jobs flag from the checked-out build tool's help. A release
-link may need more memory than a component build. Do not infer feasibility from
-swap capacity alone.
-
-## Next build sequence (not executed)
-
-After providing pnpm and the supported build environment:
+After source/dependency bootstrap, build the image and component browser:
 
 ```sh
-cd brave/src/brave
-git switch -c frankenbrowser
-pnpm run init
-pnpm run build
+python3 build/linux/build-browser.py --build-image
 ```
 
-`init` installs locked dependencies and syncs Chromium/DEPS through Brave's
-scripts. Record resulting engine revisions, toolchain versions and GN arguments.
-Check that bootstrap preserves the selected Brave revision. Build unmodified
-Brave first; then launch with an explicitly separate development profile using
-the arguments supported by `pnpm start --help`. Keep the sandbox enabled.
+The image includes Ubuntu 24.04 build dependencies and Node 24/pnpm 11.11.0. The
+build uses Brave's scripts, Chromium's pinned Debian sysroot, Clang/Rust and Siso.
+It produces `brave/src/out/frankenbrowser/`. Default concurrency is six jobs;
+`--jobs N` sets Siso's local limit explicitly. This matters because this Brave
+revision only forwards its Ninja jobs option when remote execution is enabled.
+Remote execution is disabled in the helper.
 
-For benchmark comparisons, build a comparable optimized configuration after the
-component build works. Do not compare a debug/component fork with release Zen
-and call that an engine benchmark.
+For the browser and focused test binaries in the same output directory:
 
-A Zen build is optional for behavior archaeology. `zen/package.json` uses
-`npm run init` to fetch/import/bootstrap Firefox and `npm run build` to compile.
-A released Zen binary can supply initial interaction references more cheaply.
+```sh
+python3 build/linux/build-browser.py --jobs 6 \
+  --target brave,workspace_browser_tests,workspace_container_tests,workspace_service_tests
+python3 scripts/test-browser-workspaces.py
+```
 
-## Reproducing the inspected product sources
+Alternatively, `python3 build/linux/build-browser.py --verify` builds the browser
+and focused suites, then runs those suites automatically. The active first build
+has a continuation waiting to regenerate the final graph and run this verification;
+its combined log is `artifacts/workspace-verification-pipeline.log`.
 
-Clone the URLs into the paths above and fetch/checkout the exact SHA from
-`sources.lock.json`. A new shallow clone of the default branch alone does not
-reproduce today's checkout. Engine versions are references only until their
-bootstrap has resolved and recorded the transitive dependencies.
+Tests run as the current user in the same Ubuntu image. Native browser tests use
+Xvfb with a separate test profile, a local embedded web server and one test per
+process. The helper does not disable the browser sandbox. JSON launcher summaries
+are written under `artifacts/`.
 
-## Upstream instructions
+This component build keeps symbols at level 1 and disables optional AI Chat,
+Wallet, Rewards, News and Playlist features to reduce development build cost.
+Use `--full-brave-features` for a build with upstream product defaults. Component
+builds are for development; benchmark a comparable optimized configuration before
+making any performance claim against Zen.
+
+Do not run two builds against the same output directory concurrently. Retain
+completed downloads and build outputs when resuming a failed or interrupted build.
+No cache deletion is required by these helpers.
+
+## Launch
+
+Once the browser has linked successfully:
+
+```sh
+python3 scripts/run-frankenbrowser.py
+python3 scripts/run-frankenbrowser.py --profile workspaces-test
+```
+
+The launcher enables `FrankenbrowserWorkspaces` and uses only the named directory
+under `profiles/`. Additional browser arguments follow `--`. The initial workspace
+is Home. Open the native workspace button to create Work, switch, rename or delete.
+The executable still carries upstream Brave branding at this stage.
+
+## Smaller checks
+
+The production policy is testable before any Chromium build:
+
+```sh
+python3 scripts/test-workspaces.py
+python3 scripts/test-workspaces.py --compiler clang++ --sanitize
+```
+
+An independent Chromium service test build is also available:
+
+```sh
+python3 build/linux/run-workspace-tests.py --suite service
+```
+
+Its output is `out/franken-workspace-tests`; `--suite containers` or `all` also
+pulls in the container service's larger dependency graph. Prefer the shared
+component output when already building the browser.
+
+## Bootstrap notes
+
+The host's npm/node wrappers inherit Orca's `APPIMAGE`/`APPDIR` variables, which
+break child invocations. The system corepack wrapper also points to a missing
+`corepack-default`. Initial dependency setup used:
+
+```sh
+env -u APPIMAGE -u APPDIR npm exec --yes --package=pnpm@11.11.0 -- \
+  pnpm --dir brave/src/brave run init
+```
+
+The Chromium clone includes substantial history. Transitive DEPS were resumed
+with low concurrency and `--no-history` after server throttling. Brave's sync
+then applied patches and fetched toolchains. Use the matching checked-out build
+scripts when reproducing this environment, and inspect an existing failed sync
+before starting another one.
+
+The generated `build/util/LASTCHANGE.committime` must contain a real release
+commit timestamp, not zero; otherwise GN can produce a negative build timestamp
+which breaks DevTools generation. Deepening Brave history and rerunning its
+`lastchange.py` invocation resolved that during bootstrap.
+
+## Upstream references
 
 - [Brave Core README](https://github.com/brave/brave-core/blob/master/README.md)
 - [Brave Linux environment](https://github.com/brave/brave-browser/wiki/Linux-Development-Environment)
 - [Brave build configuration](https://github.com/brave/brave-browser/wiki/Build-configuration)
 - [Zen build guide](https://docs.zen-browser.app/contribute/desktop/building)
 
-Local build files take precedence over potentially stale examples in web docs.
+Local build files take precedence over examples for other revisions. A root-only
+clone is not a complete browser source bundle: fetch the pinned repositories and
+matching engine dependencies, then apply the implementation commits in order.

@@ -2,3 +2,5 @@
 /brave/
 /artifacts/
 /profiles/
+/.pnpm-store/
+__pycache__/

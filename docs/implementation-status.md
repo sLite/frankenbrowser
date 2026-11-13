@@ -1,92 +1,91 @@
 # Implementation status
 
-## First implementation increment
+Frankenbrowser now has a native Brave implementation of isolated workspaces,
+behind the `FrankenbrowserWorkspaces` development feature. This is an experimental
+browser fork; the first complete browser build and native integration tests are
+still being validated. It is not yet a verified runnable release.
 
-The `frankenbrowser` branch in `brave/src/brave` contains the workspace policy
-and Chromium preference adapter. The exact commit is recorded in
-`../sources.lock.json`; `../patches/0001-workspace-foundation.patch` reproduces
-this increment on the recorded upstream Brave commit.
+## Implemented
 
-Implemented in `components/frankenbrowser/workspaces/`:
+- Each workspace has an immutable container ID and its own persistent Chromium
+  storage partition. Names can change without changing the login identity.
+- The profile workspace service persists creation, renaming, selection and
+  deletion progress in one local preference snapshot.
+- New navigation receives its container before WebContents creation. User actions
+  use the active workspace; background openers retain their original identity
+  without taking the active workspace's focus. Invalid and deleted identities
+  are rejected.
+- The existing native workspace button opens live workspace controls, including
+  create, switch, rename and delete. Creation switches to the new workspace.
+  Independent container pickers are hidden when isolated workspaces are enabled.
+- Native tab layout and visibility, keyboard traversal, MRU cycling, open-tab
+  search and omnibox open-tab results project the active workspace. Switching
+  preserves live WebContents and remembers the selected tab per window/workspace.
+  Semantic tab search also filters its inputs and discards results after a switch.
+- Single-tab and bulk close paths leave a replacement in the current workspace.
+  Bulk close and duplicate-tab commands filter out other workspaces. Workspace
+  deletion uses a separate path that closes all of its owned tabs and popups.
+- Deletion first persists a blocked identity, waits for tab closure (including
+  beforeunload cancellation), persists the storage-cleanup checkpoint, clears live
+  partition data and removes its directory. Cancellation preserves site data;
+  cleanup failure remains retryable. Startup resumes interrupted deletion.
+- Workspace-owned idle containers survive Brave's orphan cleanup. Deleted IDs
+  remain tombstones so stale session state cannot revive their identity.
 
-- Mandatory unique workspace/container associations, with display names separate
-  from immutable identity keys.
-- Creation, renaming and active-workspace selection. New user actions resolve
-  to the active container; background opener actions retain their own container.
-- Visibility policy that exposes only the active workspace.
-- Deletion transitions: ready -> closing tabs -> clearing storage -> deleted.
-  Routing rejects the identity as soon as deletion begins. Failed storage cleanup
-  remains retryable. Deleted IDs are retained as tombstones and cannot be reused.
-- Versioned snapshot validation and a local Chromium preference adapter that
-  preserves selection and deletion progress, rejecting malformed snapshots.
-  Preference registration is wired into Brave's container service factory.
-- GN targets for the production policy, preference adapter, standalone policy
-  tests and Chromium preference tests. Preference tests are included in Brave's
-  unit-test dependency graph when containers are enabled.
-
-The policy is the decision layer. Browser adapters still need to execute its
-commands: create actual container records, close content, delete site data,
-project the tab list and route all navigation entry points. The current code
-**does not yet change tab behavior or expose a workspace UI**. Its visibility
-predicate is not a browser-side enforcement mechanism until those adapters are
-connected. Snapshot tests simulate restoration; they do not demonstrate crash
-recovery of a running browser.
+Production code lives in `brave/src/brave/components/frankenbrowser/workspaces/`
+and `brave/src/brave/browser/frankenbrowser/`, with integration changes to Brave's
+container services, native workspace views, tab strip and Chromium overrides.
+The branch is `frankenbrowser`; the root repository retains exported commits in
+`patches/` and exact revisions in `sources.lock.json`.
 
 ## Verification
 
 Passed:
 
-```sh
-python3 scripts/test-workspaces.py
-python3 scripts/test-workspaces.py --compiler clang++ --sanitize
-```
+- 12 production policy scenarios, compiled with warnings as errors, using both
+  GCC and Clang with AddressSanitizer/UndefinedBehaviorSanitizer.
+- 11 real Chromium preference/service tests, covering persistent identity,
+  deletion ordering, cancellation, cleanup retries, corruption and startup
+  recovery of an interrupted deletion.
+- Direct compilation with Brave's pinned Chromium compiler/flags of the browser
+  controller, navigation adapters, native views, layout and tab-model overrides,
+  search integrations and focused browser tests.
+- The custom Chromium patches apply cleanly to the pinned Chromium source.
 
-Both run the same 12 production-policy scenarios. The second enables AddressSanitizer
-and UndefinedBehaviorSanitizer. Coverage includes Work/Home routing, invisible
-background openers, identity-preserving edits, deletion ordering, failed cleanup,
-last-workspace deletion, deleted identity rejection, snapshot restore and atomic
-rejection of corrupt snapshots. Compilers treat warnings as errors.
+Added and awaiting execution in the complete component build:
 
-Added but not run: five Chromium preference adapter tests, covering empty state,
-round-trip selection/deletion state, corruption, rejected writes and tombstones.
-The GN graph and browser-side preference registration have not been compiled.
-A full browser build is required to validate their integration.
+- Container service tests for registry-backed identities, retaining idle
+  workspace storage and hiding independent container controls.
+- Focused native browser tests for automatic Work/Home assignment, cookies,
+  preserving live tabs, native visibility and keyboard selection, background
+  openers, closing the last visible tab, bulk close, omnibox results and deletion.
+  A PRE_/restart pair checks that the active workspace and both login identities
+  survive a browser restart; semantic search has a switch-during-query test.
 
-## Build bootstrap
+A successful object compilation does not establish runtime behavior. The final
+link, browser tests and visual checks remain necessary before this prototype is
+ready to use. Build/test commands are in [source-checkouts.md](source-checkouts.md).
 
-Installed the upstream lockfile's JS dependencies with pnpm 11.11.0 and fetched
-depot_tools. Brave initialization has started cloning Chromium at the version
-selected by the checked-out Brave source. The initial clone advertises roughly
-79 GiB of history before transitive dependencies, so this is a long operation.
-No browser compilation has been started.
+## Remaining work
 
-The host's npm/node wrappers inherited Orca's APPIMAGE variable, which broke
-child process invocation. Bootstrap was launched from the project root with:
+The immediate milestone is a runnable, tested Linux workspace prototype. The
+following still need hardening or implementation:
 
-```sh
-env -u APPIMAGE -u APPDIR npm exec --yes --package=pnpm@11.11.0 -- \
-  pnpm --dir /home/armin/git/frankenbrowser/brave/src/brave run init
-```
+- Session restore, reopen-closed-tab, extensions, drag/drop, split views and tab
+  groups need comprehensive tests across workspace switches and restart. Basic
+  session/container persistence uses Brave's existing machinery.
+- Recently closed items are temporarily omitted from tab search because their
+  shared-profile metadata has no workspace index yet.
+- Failed cleanup remains listed as a retry action and is resumed on restart.
+  Deleting the final workspace can close the final browser window; a
+  fresh Home workspace is bootstrapped on the next launch.
+- Cookie/site storage is isolated. History, passwords, bookmarks and extensions
+  still belong to the shared browser profile. Selected-tab memory is currently
+  per process, while the workspace registry and active identity persist.
+- Pins are filtered by identity, but Essentials, Zen-style Glance/Split View,
+  workspace icons/colors, compact chrome and the broader Zen customization model
+  are later milestones.
+- Full visual/accessibility review and performance measurement remain pending.
 
-The system corepack wrapper also points to a missing `corepack-default`; the
-command above avoids depending on it. Do not start a second init while the
-current clone is running. If it exits, inspect the existing checkout before
-resuming; do not delete downloaded state to restart blindly.
-
-## Next implementation increment
-
-1. Finish dependency sync and compile the baseline plus preference adapter.
-2. Add a profile workspace controller backed by this model and real Brave
-   containers, ensuring owned idle containers survive orphan cleanup.
-3. Connect the navigation hook with an explicit reject path for invalid/deleting
-   identities. A missing model result must never mean “use the default partition.”
-4. Connect tab selection, visibility and commands before making workspace
-   switching available; avoid exposing partial isolation through a feature flag.
-5. Add create/edit/delete controls and end-to-end Work/Home tests, including
-   login isolation, background popups, restart and deletion during a crash.
-
-Persistence writes must reach disk before destructive side effects. The adapter
-provides a single preference snapshot but explicitly requires its caller to await
-`CommitPendingWrite` at those boundaries. Browser integration must also handle
-beforeunload cancellation and storage-deletion callbacks rather than assuming the
-policy state alone has closed or erased anything.
+The development launcher uses a separate profile under `profiles/`. The feature
+is disabled by default in ordinary upstream Brave launches.

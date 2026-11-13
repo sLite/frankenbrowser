@@ -1,0 +1,1562 @@
+From 0be57adddb8841801e03d3b02493f191043f59e1 Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Fri, 13 Nov 2026 19:19:00 +0100
+Subject: [PATCH 2/4] Connect workspace lifecycle to containers and navigation
+
+---
+ browser/brave_content_browser_client.cc       |   4 +
+ browser/containers/BUILD.gn                   |   2 +-
+ .../containers/containers_service_factory.cc  |   2 -
+ browser/frankenbrowser/BUILD.gn               |  48 ++++
+ .../frankenbrowser/workspace_browsertest.cc   | 101 +++++++++
+ .../frankenbrowser/workspace_navigation.cc    |  90 ++++++++
+ browser/frankenbrowser/workspace_navigation.h |  18 ++
+ .../workspace_navigation_throttle.cc          |  65 ++++++
+ .../workspace_navigation_throttle.h           |  24 ++
+ .../workspace_service_factory.cc              | 208 ++++++++++++++++++
+ .../workspace_service_factory.h               |  30 +++
+ browser/sources.gni                           |   1 +
+ .../browser/ui/navigator/browser_navigator.cc |  11 +-
+ components/containers/core/browser/BUILD.gn   |   2 +
+ .../core/browser/containers_service.cc        |  32 ++-
+ .../browser/containers_service_unittest.cc    |  27 +++
+ .../core/browser/prefs_registration.cc        |   2 +
+ components/frankenbrowser/workspaces/BUILD.gn |  34 ++-
+ .../workspaces/workspace_prefs.cc             |   4 +-
+ .../workspaces/workspace_prefs.h              |   6 +-
+ .../workspaces/workspace_prefs_unittest.cc    |   4 +-
+ .../workspaces/workspace_service.cc           | 161 ++++++++++++++
+ .../workspaces/workspace_service.h            |  75 +++++++
+ .../workspaces/workspace_service_unittest.cc  | 152 +++++++++++++
+ ...er-ui-navigator-browser_navigator.cc.patch |  12 +-
+ .../ui/navigator/browser_navigator.cc.yaml    |   4 +-
+ test/BUILD.gn                                 |   7 +-
+ 27 files changed, 1101 insertions(+), 25 deletions(-)
+ create mode 100644 browser/frankenbrowser/BUILD.gn
+ create mode 100644 browser/frankenbrowser/workspace_browsertest.cc
+ create mode 100644 browser/frankenbrowser/workspace_navigation.cc
+ create mode 100644 browser/frankenbrowser/workspace_navigation.h
+ create mode 100644 browser/frankenbrowser/workspace_navigation_throttle.cc
+ create mode 100644 browser/frankenbrowser/workspace_navigation_throttle.h
+ create mode 100644 browser/frankenbrowser/workspace_service_factory.cc
+ create mode 100644 browser/frankenbrowser/workspace_service_factory.h
+ create mode 100644 components/frankenbrowser/workspaces/workspace_service.cc
+ create mode 100644 components/frankenbrowser/workspaces/workspace_service.h
+ create mode 100644 components/frankenbrowser/workspaces/workspace_service_unittest.cc
+
+diff --git a/browser/brave_content_browser_client.cc b/browser/brave_content_browser_client.cc
+index 87dfd748c..85f7f8d50 100644
+--- a/browser/brave_content_browser_client.cc
++++ b/browser/brave_content_browser_client.cc
+@@ -256,6 +256,7 @@ using extensions::ChromeContentBrowserClientExtensionsPart;
+ #endif
+ 
+ #if BUILDFLAG(ENABLE_CONTAINERS)
++#include "brave/browser/frankenbrowser/workspace_navigation_throttle.h"
+ #include "brave/components/containers/content/browser/storage_partition_utils.h"
+ #include "brave/components/containers/core/common/features.h"
+ #include "brave/components/containers/core/mojom/containers.mojom.h"
+@@ -1628,6 +1629,9 @@ void BraveContentBrowserClient::CreateThrottlesForNavigation(
+   brave_rewards::RewardsProtocolNavigationThrottle::MaybeCreateAndAdd(registry);
+ #endif
+ 
++#if BUILDFLAG(ENABLE_CONTAINERS)
++  frankenbrowser::WorkspaceNavigationThrottle::MaybeCreateAndAdd(registry);
++#endif
+   ChromeContentBrowserClient::CreateThrottlesForNavigation(registry);
+ 
+   content::NavigationHandle& navigation_handle = registry.GetNavigationHandle();
+diff --git a/browser/containers/BUILD.gn b/browser/containers/BUILD.gn
+index 1ff2e6dd4..30e04c732 100644
+--- a/browser/containers/BUILD.gn
++++ b/browser/containers/BUILD.gn
+@@ -25,7 +25,6 @@ source_set("containers") {
+     "//brave/components/containers/content/browser",
+     "//brave/components/containers/core/browser",
+     "//brave/components/containers/core/common",
+-    "//brave/components/frankenbrowser/workspaces:prefs",
+     "//chrome/browser/profiles:profile",
+     "//chrome/browser/ui/tab_contents",
+     "//chrome/browser/ui/tabs",
+@@ -45,6 +44,7 @@ source_set("navigator") {
+ 
+   deps = [
+     ":containers",
++    "//brave/browser/frankenbrowser:workspaces",
+     "//brave/components/containers/content/browser",
+     "//brave/components/containers/core/browser",
+     "//brave/components/containers/core/common",
+diff --git a/browser/containers/containers_service_factory.cc b/browser/containers/containers_service_factory.cc
+index c405d60be..d7ffec7c1 100644
+--- a/browser/containers/containers_service_factory.cc
++++ b/browser/containers/containers_service_factory.cc
+@@ -12,7 +12,6 @@
+ #include "brave/components/containers/core/browser/containers_service.h"
+ #include "brave/components/containers/core/browser/prefs_registration.h"
+ #include "brave/components/containers/core/common/features.h"
+-#include "brave/components/frankenbrowser/workspaces/workspace_prefs.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/profiles/profile_selections.h"
+ #include "chrome/browser/sessions/tab_restore_service_factory.h"
+@@ -53,7 +52,6 @@ ContainersServiceFactory::~ContainersServiceFactory() = default;
+ void ContainersServiceFactory::RegisterProfilePrefs(
+     user_prefs::PrefRegistrySyncable* registry) {
+   containers::RegisterProfilePrefs(registry, chrome::GetChannel());
+-  frankenbrowser::RegisterWorkspacePrefs(registry);
+ }
+ 
+ bool ContainersServiceFactory::ServiceIsCreatedWithBrowserContext() const {
+diff --git a/browser/frankenbrowser/BUILD.gn b/browser/frankenbrowser/BUILD.gn
+new file mode 100644
+index 000000000..6395e1a49
+--- /dev/null
++++ b/browser/frankenbrowser/BUILD.gn
+@@ -0,0 +1,48 @@
++# Copyright (c) 2026 Frankenbrowser contributors.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++source_set("workspaces") {
++  sources = [
++    "workspace_navigation.cc",
++    "workspace_navigation.h",
++    "workspace_navigation_throttle.cc",
++    "workspace_navigation_throttle.h",
++    "workspace_service_factory.cc",
++    "workspace_service_factory.h",
++  ]
++  public_deps = [
++    "//brave/components/frankenbrowser/workspaces:service",
++    "//chrome/browser/profiles:profile",
++  ]
++  deps = [
++    "//base",
++    "//brave/browser/containers",
++    "//brave/components/containers/content/browser",
++    "//chrome/browser/ui/browser_window",
++    "//chrome/browser/ui/navigator",
++    "//chrome/browser/ui/tab_contents",
++    "//chrome/browser/ui/tabs:tab_strip",
++    "//components/tabs:public",
++    "//content/public/browser",
++  ]
++}
++
++source_set("browser_tests") {
++  testonly = true
++  defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
++  sources = [ "workspace_browsertest.cc" ]
++  deps = [
++    ":workspaces",
++    "//base/test:test_support",
++    "//brave/components/containers/content/browser",
++    "//brave/components/containers/core/common",
++    "//chrome/browser/ui:browser_window_header",
++    "//chrome/browser/ui/tabs:tab_strip",
++    "//chrome/test:test_support",
++    "//content/test:test_support",
++    "//net:test_support",
++    "//ui/base",
++  ]
++}
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+new file mode 100644
+index 000000000..ed6e319c7
+--- /dev/null
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -0,0 +1,101 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include "base/test/scoped_feature_list.h"
++#include "base/test/test_future.h"
++#include "brave/browser/frankenbrowser/workspace_navigation.h"
++#include "brave/browser/frankenbrowser/workspace_service_factory.h"
++#include "brave/components/containers/content/browser/storage_partition_utils.h"
++#include "brave/components/containers/core/common/features.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_service.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/ui/browser.h"
++#include "chrome/browser/ui/tabs/tab_strip_model.h"
++#include "chrome/test/base/in_process_browser_test.h"
++#include "chrome/test/base/ui_test_utils.h"
++#include "content/public/test/browser_test.h"
++#include "content/public/test/browser_test_utils.h"
++#include "net/test/embedded_test_server/embedded_test_server.h"
++#include "ui/base/window_open_disposition.h"
++
++namespace frankenbrowser {
++namespace {
++
++class WorkspaceBrowserTest : public InProcessBrowserTest {
++ public:
++  WorkspaceBrowserTest() {
++    features_.InitWithFeatures(
++        {kIsolatedWorkspaces, containers::features::kContainers}, {});
++  }
++  void SetUp() override {
++    set_open_about_blank_on_browser_launch(false);
++    InProcessBrowserTest::SetUp();
++  }
++  void SetUpOnMainThread() override {
++    InProcessBrowserTest::SetUpOnMainThread();
++    ASSERT_TRUE(embedded_test_server()->Start());
++  }
++  WorkspaceService* service() {
++    return WorkspaceServiceFactory::GetForProfile(browser()->profile());
++  }
++  content::WebContents* OpenTab() {
++    ui_test_utils::NavigateToURLWithDisposition(
++        browser(), embedded_test_server()->GetURL("/empty.html"),
++        WindowOpenDisposition::kNewForegroundTab,
++        ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP);
++    return browser()->tab_strip_model()->GetActiveWebContents();
++  }
++
++ private:
++  base::test::ScopedFeatureList features_;
++};
++
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       NewTabsUseActiveIdentityAutomatically) {
++  ASSERT_TRUE(service());
++  const auto home = service()->model().active()->id;
++  const auto work = service()->Create("Work");
++  ASSERT_TRUE(work);
++  ASSERT_TRUE(service()->Activate(*work));
++  auto* work_contents = OpenTab();
++  EXPECT_EQ(containers::GetContainerIdForWebContents(work_contents),
++            service()->model().Find(*work)->container_id);
++  EXPECT_TRUE(content::ExecJs(work_contents,
++                              "document.cookie = 'identity=work;path=/'"));
++  ASSERT_TRUE(service()->Activate(home));
++  auto* home_contents = OpenTab();
++  EXPECT_EQ(containers::GetContainerIdForWebContents(home_contents),
++            service()->model().Find(home)->container_id);
++  EXPECT_EQ(content::EvalJs(home_contents, "document.cookie"), "");
++  EXPECT_TRUE(content::ExecJs(home_contents,
++                              "document.cookie = 'identity=home;path=/'"));
++  EXPECT_EQ(content::EvalJs(work_contents, "document.cookie"), "identity=work");
++}
++
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       DeleteClosesTabsAndRejectsOldIdentity) {
++  ASSERT_TRUE(service());
++  const auto work = service()->Create("Work");
++  ASSERT_TRUE(work);
++  ASSERT_TRUE(service()->Activate(*work));
++  const auto old_container = service()->model().Find(*work)->container_id;
++  OpenTab();
++  OpenTab();
++  base::test::TestFuture<bool> deleted;
++  service()->Delete(*work, deleted.GetCallback());
++  ASSERT_TRUE(deleted.Get());
++  EXPECT_EQ(service()->model().Find(*work)->state, WorkspaceState::kDeleted);
++  for (int i = 0; i < browser()->tab_strip_model()->count(); ++i) {
++    EXPECT_NE(containers::GetContainerIdForWebContents(
++                  browser()->tab_strip_model()->GetWebContentsAt(i)),
++              old_container);
++  }
++  const auto recreated = service()->Create("Work");
++  ASSERT_TRUE(recreated);
++  EXPECT_NE(service()->model().Find(*recreated)->container_id, old_container);
++}
++
++}  // namespace
++}  // namespace frankenbrowser
+diff --git a/browser/frankenbrowser/workspace_navigation.cc b/browser/frankenbrowser/workspace_navigation.cc
+new file mode 100644
+index 000000000..c10105357
+--- /dev/null
++++ b/browser/frankenbrowser/workspace_navigation.cc
+@@ -0,0 +1,90 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include "brave/browser/frankenbrowser/workspace_navigation.h"
++
++#include <optional>
++#include <string>
++
++#include "brave/browser/frankenbrowser/workspace_service_factory.h"
++#include "brave/components/containers/content/browser/storage_partition_utils.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_service.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/navigator/browser_navigator_params.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/security_principal.h"
++#include "content/public/browser/site_instance.h"
++#include "content/public/browser/storage_partition_config.h"
++#include "content/public/browser/web_contents.h"
++
++namespace frankenbrowser {
++
++BASE_FEATURE(kIsolatedWorkspaces,
++             "FrankenbrowserWorkspaces",
++             base::FEATURE_DISABLED_BY_DEFAULT);
++
++bool ApplyWorkspaceNavigation(NavigateParams* params) {
++  if (!base::FeatureList::IsEnabled(kIsolatedWorkspaces)) {
++    return true;
++  }
++  Profile* profile = params->browser ? params->browser->GetProfile()
++                                     : params->initiating_profile;
++  if (!profile || profile->IsOffTheRecord()) {
++    return false;
++  }
++  auto* service = WorkspaceServiceFactory::GetForProfile(profile);
++  if (!service || !service->available()) {
++    return false;
++  }
++  std::optional<std::string> container;
++  bool has_source = false;
++  if (params->storage_partition_config) {
++    has_source = true;
++    container =
++        std::string(containers::GetContainerIdFromStoragePartitionConfig(
++            *params->storage_partition_config));
++  } else if (params->opener) {
++    has_source = true;
++    container =
++        std::string(containers::GetContainerIdFromStoragePartitionConfig(
++            params->opener->GetSiteInstance()
++                ->GetSecurityPrincipal()
++                .GetStoragePartitionConfig()));
++  } else if (params->source_site_instance) {
++    has_source = true;
++    container =
++        std::string(containers::GetContainerIdFromStoragePartitionConfig(
++            params->source_site_instance->GetSecurityPrincipal()
++                .GetStoragePartitionConfig()));
++  } else if (params->source_contents) {
++    has_source = true;
++    container =
++        containers::GetContainerIdForWebContents(params->source_contents);
++  }
++  if (!has_source) {
++    container = service->model().ResolveContainer();
++  }
++  if (!container || container->empty()) {
++    return false;
++  }
++  bool owned = false;
++  for (const auto& workspace : service->model().snapshot().workspaces) {
++    if (workspace.container_id == *container &&
++        workspace.state == WorkspaceState::kReady) {
++      owned = true;
++      break;
++    }
++  }
++  if (!owned) {
++    return false;
++  }
++  params->storage_partition_config = content::StoragePartitionConfig::Create(
++      profile, containers::kContainersStoragePartitionDomain, *container,
++      /*in_memory=*/false);
++  return true;
++}
++
++}  // namespace frankenbrowser
+diff --git a/browser/frankenbrowser/workspace_navigation.h b/browser/frankenbrowser/workspace_navigation.h
+new file mode 100644
+index 000000000..8ba4787c9
+--- /dev/null
++++ b/browser/frankenbrowser/workspace_navigation.h
+@@ -0,0 +1,18 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#ifndef BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_NAVIGATION_H_
++#define BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_NAVIGATION_H_
++
++#include "base/feature_list.h"
++
++struct NavigateParams;
++namespace frankenbrowser {
++BASE_DECLARE_FEATURE(kIsolatedWorkspaces);
++// false cancels navigation, including attempts to use deleted identities.
++// No-op unless the experimental FrankenbrowserWorkspaces feature is enabled.
++bool ApplyWorkspaceNavigation(NavigateParams* params);
++}  // namespace frankenbrowser
++#endif  // BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_NAVIGATION_H_
+diff --git a/browser/frankenbrowser/workspace_navigation_throttle.cc b/browser/frankenbrowser/workspace_navigation_throttle.cc
+new file mode 100644
+index 000000000..f441ebdf2
+--- /dev/null
++++ b/browser/frankenbrowser/workspace_navigation_throttle.cc
+@@ -0,0 +1,65 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include "brave/browser/frankenbrowser/workspace_navigation_throttle.h"
++
++#include <memory>
++
++#include "brave/browser/frankenbrowser/workspace_navigation.h"
++#include "brave/browser/frankenbrowser/workspace_service_factory.h"
++#include "brave/components/containers/content/browser/storage_partition_utils.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_service.h"
++#include "chrome/browser/profiles/profile.h"
++#include "content/public/browser/navigation_handle.h"
++#include "content/public/browser/navigation_throttle_registry.h"
++#include "content/public/browser/web_contents.h"
++
++namespace frankenbrowser {
++
++WorkspaceNavigationThrottle::WorkspaceNavigationThrottle(
++    content::NavigationThrottleRegistry& registry)
++    : NavigationThrottle(registry) {}
++
++void WorkspaceNavigationThrottle::MaybeCreateAndAdd(
++    content::NavigationThrottleRegistry& registry) {
++  if (base::FeatureList::IsEnabled(kIsolatedWorkspaces)) {
++    registry.AddThrottle(
++        std::make_unique<WorkspaceNavigationThrottle>(registry));
++  }
++}
++
++content::NavigationThrottle::ThrottleCheckResult
++WorkspaceNavigationThrottle::WillStartRequest() {
++  auto* contents = navigation_handle()->GetWebContents();
++  auto* service = WorkspaceServiceFactory::GetForProfile(
++      Profile::FromBrowserContext(contents->GetBrowserContext()));
++  if (!service || !service->available()) {
++    return CANCEL_AND_IGNORE;
++  }
++  const auto container = containers::GetContainerIdForWebContents(contents);
++  for (const auto& workspace : service->model().snapshot().workspaces) {
++    if (workspace.container_id == container &&
++        workspace.state == WorkspaceState::kReady) {
++      return PROCEED;
++    }
++  }
++  return CANCEL_AND_IGNORE;
++}
++
++content::NavigationThrottle::ThrottleCheckResult
++WorkspaceNavigationThrottle::WillRedirectRequest() {
++  return WillStartRequest();
++}
++
++content::NavigationThrottle::ThrottleCheckResult
++WorkspaceNavigationThrottle::WillCommitWithoutUrlLoader() {
++  return WillStartRequest();
++}
++
++const char* WorkspaceNavigationThrottle::GetNameForLogging() {
++  return "FrankenbrowserWorkspaceNavigationThrottle";
++}
++
++}  // namespace frankenbrowser
+diff --git a/browser/frankenbrowser/workspace_navigation_throttle.h b/browser/frankenbrowser/workspace_navigation_throttle.h
+new file mode 100644
+index 000000000..3d69bfc90
+--- /dev/null
++++ b/browser/frankenbrowser/workspace_navigation_throttle.h
+@@ -0,0 +1,24 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#ifndef BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_NAVIGATION_THROTTLE_H_
++#define BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_NAVIGATION_THROTTLE_H_
++
++#include "content/public/browser/navigation_throttle.h"
++
++namespace frankenbrowser {
++// Catches restore and renderer-created content that bypasses NavigateParams.
++class WorkspaceNavigationThrottle : public content::NavigationThrottle {
++ public:
++  explicit WorkspaceNavigationThrottle(
++      content::NavigationThrottleRegistry& registry);
++  static void MaybeCreateAndAdd(content::NavigationThrottleRegistry& registry);
++  ThrottleCheckResult WillStartRequest() override;
++  ThrottleCheckResult WillRedirectRequest() override;
++  ThrottleCheckResult WillCommitWithoutUrlLoader() override;
++  const char* GetNameForLogging() override;
++};
++}  // namespace frankenbrowser
++#endif  // BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_NAVIGATION_THROTTLE_H_
+diff --git a/browser/frankenbrowser/workspace_service_factory.cc b/browser/frankenbrowser/workspace_service_factory.cc
+new file mode 100644
+index 000000000..2601faa4c
+--- /dev/null
++++ b/browser/frankenbrowser/workspace_service_factory.cc
+@@ -0,0 +1,208 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include "brave/browser/frankenbrowser/workspace_service_factory.h"
++
++#include <memory>
++#include <utility>
++#include <vector>
++
++#include "base/check.h"
++#include "base/containers/flat_set.h"
++#include "base/functional/bind.h"
++#include "base/memory/raw_ptr.h"
++#include "base/task/sequenced_task_runner.h"
++#include "brave/browser/containers/containers_service_delegate.h"
++#include "brave/browser/containers/containers_service_factory.h"
++#include "brave/browser/frankenbrowser/workspace_navigation.h"
++#include "brave/components/containers/content/browser/storage_partition_utils.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_service.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/profiles/profile_selections.h"
++#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/tab_contents/tab_contents_iterator.h"
++#include "chrome/browser/ui/tabs/tab_strip_model.h"
++#include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
++#include "components/tabs/public/tab_interface.h"
++#include "content/public/browser/web_contents.h"
++#include "content/public/browser/web_contents_observer.h"
++
++namespace frankenbrowser {
++namespace {
++
++class BrowserDelegate : public WorkspaceService::Delegate,
++                        public TabStripModelObserver {
++ public:
++  explicit BrowserDelegate(Profile* profile)
++      : profile_(profile),
++        storage_(profile,
++#if BUILDFLAG(ENABLE_SESSION_SERVICE)
++                 nullptr,
++#endif
++                 nullptr) {
++  }
++
++  void CloseContainerContents(const std::string& id,
++                              WorkspaceService::Completion done) override {
++    CHECK(!completion_);
++    cancelled_ = false;
++    completion_ = std::move(done);
++    std::vector<base::WeakPtr<content::WebContents>> targets;
++    tabs::ForEachTabInterface([&](tabs::TabInterface* tab) {
++      auto* contents = tab->GetContents();
++      if (contents->GetBrowserContext() == profile_ &&
++          containers::GetContainerIdForWebContents(contents) == id) {
++        targets.push_back(contents->GetWeakPtr());
++        closing_.push_back(std::make_unique<ClosingContents>(
++            contents, weak_factory_.GetWeakPtr()));
++      }
++      return true;
++    });
++    // Observe every target before closing any: closing one can close others.
++    for (const auto& contents : targets) {
++      if (!contents) {
++        continue;
++      }
++      auto* tab = tabs::TabInterface::MaybeGetFromContents(contents.get());
++      auto* browser = tab ? tab->GetBrowserWindowInterface() : nullptr;
++      if (!browser) {
++        cancelled_ = true;
++        continue;
++      }
++      auto* model = browser->GetTabStripModel();
++      if (observed_models_.insert(model).second) {
++        model->AddObserver(this);
++      }
++      model->CloseWebContents(contents.get(), TabCloseTypes::CLOSE_NONE);
++    }
++    ScheduleCheck();
++  }
++
++  void DeleteContainerStorage(const std::string& id,
++                              WorkspaceService::Completion done) override {
++    storage_.DeleteContainerStorage(id, std::move(done));
++  }
++
++ private:
++  class ClosingContents : public content::WebContentsObserver {
++   public:
++    ClosingContents(content::WebContents* contents,
++                    base::WeakPtr<BrowserDelegate> delegate)
++        : WebContentsObserver(contents), delegate_(delegate) {}
++    void WebContentsDestroyed() override {
++      destroyed_ = true;
++      if (delegate_) {
++        delegate_->ScheduleCheck();
++      }
++    }
++    void BeforeUnloadFired(bool proceed) override {
++      if (!proceed && delegate_) {
++        delegate_->cancelled_ = true;
++        delegate_->ScheduleCheck();
++      }
++    }
++    void BeforeUnloadDialogCancelled() override { BeforeUnloadFired(false); }
++    bool destroyed() const { return destroyed_; }
++
++   private:
++    base::WeakPtr<BrowserDelegate> delegate_;
++    bool destroyed_ = false;
++  };
++
++  void OnTabCloseCancelled(const tabs::TabInterface* tab) override {
++    for (const auto& observer : closing_) {
++      if (observer->web_contents() == tab->GetContents()) {
++        cancelled_ = true;
++        ScheduleCheck();
++        break;
++      }
++    }
++  }
++  void OnTabStripModelDestroyed(TabStripModel* model) override {
++    observed_models_.erase(model);
++  }
++
++  void ScheduleCheck() {
++    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++        FROM_HERE, base::BindOnce(&BrowserDelegate::CheckClosed,
++                                  weak_factory_.GetWeakPtr()));
++  }
++  void CheckClosed() {
++    if (!completion_) {
++      return;
++    }
++    if (!cancelled_) {
++      for (const auto& observer : closing_) {
++        if (!observer->destroyed()) {
++          return;
++        }
++      }
++    }
++    closing_.clear();
++    std::move(completion_).Run(!cancelled_);
++  }
++
++  const raw_ptr<Profile> profile_;
++  ContainersServiceDelegate storage_;
++  bool cancelled_ = false;
++  WorkspaceService::Completion completion_;
++  std::vector<std::unique_ptr<ClosingContents>> closing_;
++  base::flat_set<TabStripModel*> observed_models_;
++  base::WeakPtrFactory<BrowserDelegate> weak_factory_{this};
++};
++
++class ProfileWorkspaceService : public KeyedService {
++ public:
++  explicit ProfileWorkspaceService(Profile* profile)
++      : service_(*profile->GetPrefs(),
++                 std::make_unique<BrowserDelegate>(profile)) {
++    if (service_.available() &&
++        service_.model().snapshot().workspaces.empty()) {
++      service_.Create("Home");
++    }
++  }
++  void Shutdown() override { service_.Shutdown(); }
++  WorkspaceService& service() { return service_; }
++
++ private:
++  WorkspaceService service_;
++};
++
++}  // namespace
++
++WorkspaceServiceFactory* WorkspaceServiceFactory::GetInstance() {
++  static base::NoDestructor<WorkspaceServiceFactory> instance;
++  return instance.get();
++}
++
++WorkspaceService* WorkspaceServiceFactory::GetForProfile(Profile* profile) {
++  auto* holder = static_cast<ProfileWorkspaceService*>(
++      GetInstance()->GetServiceForBrowserContext(profile, true));
++  return holder ? &holder->service() : nullptr;
++}
++
++WorkspaceServiceFactory::WorkspaceServiceFactory()
++    : ProfileKeyedServiceFactory(
++          "FrankenbrowserWorkspaceService",
++          ProfileSelections::Builder()
++              .WithRegular(ProfileSelection::kOriginalOnly)
++              .Build()) {
++  DependsOn(ContainersServiceFactory::GetInstance());
++}
++
++WorkspaceServiceFactory::~WorkspaceServiceFactory() = default;
++
++std::unique_ptr<KeyedService>
++WorkspaceServiceFactory::BuildServiceInstanceForBrowserContext(
++    content::BrowserContext* context) const {
++  auto* profile = Profile::FromBrowserContext(context);
++  if (!base::FeatureList::IsEnabled(kIsolatedWorkspaces) ||
++      !ContainersServiceFactory::GetForProfile(profile)) {
++    return nullptr;
++  }
++  return std::make_unique<ProfileWorkspaceService>(profile);
++}
++
++}  // namespace frankenbrowser
+diff --git a/browser/frankenbrowser/workspace_service_factory.h b/browser/frankenbrowser/workspace_service_factory.h
+new file mode 100644
+index 000000000..d0d088441
+--- /dev/null
++++ b/browser/frankenbrowser/workspace_service_factory.h
+@@ -0,0 +1,30 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#ifndef BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_SERVICE_FACTORY_H_
++#define BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_SERVICE_FACTORY_H_
++
++#include "base/no_destructor.h"
++#include "chrome/browser/profiles/profile_keyed_service_factory.h"
++
++class Profile;
++namespace frankenbrowser {
++class WorkspaceService;
++
++class WorkspaceServiceFactory : public ProfileKeyedServiceFactory {
++ public:
++  static WorkspaceServiceFactory* GetInstance();
++  static WorkspaceService* GetForProfile(Profile* profile);
++
++ private:
++  friend class base::NoDestructor<WorkspaceServiceFactory>;
++  WorkspaceServiceFactory();
++  ~WorkspaceServiceFactory() override;
++  std::unique_ptr<KeyedService> BuildServiceInstanceForBrowserContext(
++      content::BrowserContext* context) const override;
++};
++
++}  // namespace frankenbrowser
++#endif  // BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_SERVICE_FACTORY_H_
+diff --git a/browser/sources.gni b/browser/sources.gni
+index 639aa58c2..a6b205234 100644
+--- a/browser/sources.gni
++++ b/browser/sources.gni
+@@ -532,6 +532,7 @@ if (enable_containers) {
+   brave_chrome_browser_deps += [
+     "//brave/browser/containers",
+     "//brave/browser/containers:navigator",
++    "//brave/browser/frankenbrowser:workspaces",
+     "//brave/components/containers/content/browser",
+     "//brave/components/containers/content/browser:tab_restore",
+     "//brave/components/containers/core/browser",
+diff --git a/chromium_src/chrome/browser/ui/navigator/browser_navigator.cc b/chromium_src/chrome/browser/ui/navigator/browser_navigator.cc
+index 5928b7785..47baf3fa9 100644
+--- a/chromium_src/chrome/browser/ui/navigator/browser_navigator.cc
++++ b/chromium_src/chrome/browser/ui/navigator/browser_navigator.cc
+@@ -13,6 +13,10 @@
+ #include "url/gurl.h"
+ 
+ #if BUILDFLAG(ENABLE_CONTAINERS)
++namespace frankenbrowser {
++bool ApplyWorkspaceNavigation(NavigateParams* params);
++}  // namespace frankenbrowser
++
+ namespace containers {
+ // Implemented in brave/browser/containers/containers_navigator_utils.cc.
+ std::optional<content::StoragePartitionConfig>
+@@ -37,9 +41,14 @@ void MaybeOverridePopupDisposition(NavigateParams* params) {
+   }
+ }
+ 
+-void UpdateParams(NavigateParams* params) {
++bool UpdateParams(NavigateParams* params) {
+   UpdateBraveScheme(params);
+   MaybeOverridePopupDisposition(params);
++#if BUILDFLAG(ENABLE_CONTAINERS)
++  return frankenbrowser::ApplyWorkspaceNavigation(params);
++#else
++  return true;
++#endif
+ }
+ 
+ std::optional<content::StoragePartitionConfig>
+diff --git a/components/containers/core/browser/BUILD.gn b/components/containers/core/browser/BUILD.gn
+index 486e3321b..95557bb40 100644
+--- a/components/containers/core/browser/BUILD.gn
++++ b/components/containers/core/browser/BUILD.gn
+@@ -47,6 +47,7 @@ static_library("browser") {
+     "//base",
+     "//base/version_info",
+     "//brave/components/containers/core/common",
++    "//brave/components/frankenbrowser/workspaces:prefs",
+     "//brave/components/resources:strings",
+     "//brave/third_party/bip39wally-core-native:bip39wally-core",
+     "//brave/ui/color:nala_color_id",
+@@ -98,6 +99,7 @@ source_set("unit_tests") {
+     "//base",
+     "//base/test:test_support",
+     "//brave/components/containers/core/common",
++    "//brave/components/frankenbrowser/workspaces:prefs",
+     "//brave/ui/color:nala_color_id",
+     "//components/sync_preferences:test_support",
+     "//mojo/public/cpp/bindings",
+diff --git a/components/containers/core/browser/containers_service.cc b/components/containers/core/browser/containers_service.cc
+index 626d5ee8a..9dccfe2b5 100644
+--- a/components/containers/core/browser/containers_service.cc
++++ b/components/containers/core/browser/containers_service.cc
+@@ -5,6 +5,7 @@
+ 
+ #include "brave/components/containers/core/browser/containers_service.h"
+ 
++#include <algorithm>
+ #include <utility>
+ #include <variant>
+ #include <vector>
+@@ -21,9 +22,24 @@
+ #include "brave/components/containers/core/browser/temporary_container.h"
+ #include "brave/components/containers/core/browser/unknown_container.h"
+ #include "brave/components/containers/core/mojom/containers.mojom.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_prefs.h"
+ #include "components/prefs/pref_service.h"
+ 
+ namespace containers {
++namespace {
++
++bool IsWorkspaceContainer(const PrefService& prefs, std::string_view id) {
++  if (auto snapshot = frankenbrowser::LoadWorkspacePrefs(prefs)) {
++    return std::ranges::any_of(snapshot->workspaces, [&](const auto& workspace) {
++      return workspace.container_id == id &&
++             workspace.state != frankenbrowser::WorkspaceState::kDeleted;
++    });
++  }
++  // Keep storage during registry corruption so recovery does not lose logins.
++  return true;
++}
++
++}  // namespace
+ 
+ ContainersService::ContainersService(PrefService* prefs,
+                                      bool is_off_the_record,
+@@ -99,6 +115,17 @@ mojom::ContainerPtr ContainersService::GetOrCreateTemporaryContainerByName(
+ 
+ mojom::ContainerPtr ContainersService::GetRuntimeContainerById(
+     std::string_view id) const {
++  if (auto snapshot = frankenbrowser::LoadWorkspacePrefs(*prefs_)) {
++    for (const auto& workspace : snapshot->workspaces) {
++      if (workspace.container_id == id) {
++        if (workspace.state != frankenbrowser::WorkspaceState::kReady) {
++          return nullptr;
++        }
++        return mojom::Container::New(workspace.container_id, workspace.name,
++                                     mojom::Icon::kDefault, 0xff4285f4);
++      }
++    }
++  }
+   if (auto container = GetContainerFromPrefs(*prefs_, id)) {
+     return container;
+   }
+@@ -150,7 +177,7 @@ void ContainersService::SetContainerConfined(std::string_view id) {
+ }
+ 
+ bool ContainersService::IsContainerConfined(std::string_view id) const {
+-  return confined_container_ids_.contains(id);
++  return confined_container_ids_.contains(id) || IsWorkspaceContainer(*prefs_, id);
+ }
+ 
+ bool ContainersService::ShouldShowContainerControls() const {
+@@ -260,7 +287,8 @@ void ContainersService::OnReferencedContainerIdsReady(
+     const std::string& id = locally_used_container->id;
+     if (std::ranges::any_of(synced_containers,
+                             [&](const auto& c) { return c->id == id; }) ||
+-        referenced_container_ids.contains(id)) {
++        referenced_container_ids.contains(id) ||
++        IsWorkspaceContainer(*prefs_, id)) {
+       continue;
+     }
+ 
+diff --git a/components/containers/core/browser/containers_service_unittest.cc b/components/containers/core/browser/containers_service_unittest.cc
+index 3b7445fd7..0530cd84c 100644
+--- a/components/containers/core/browser/containers_service_unittest.cc
++++ b/components/containers/core/browser/containers_service_unittest.cc
+@@ -18,6 +18,7 @@
+ #include "brave/components/containers/core/browser/temporary_container.h"
+ #include "brave/components/containers/core/browser/unknown_container.h"
+ #include "brave/components/containers/core/common/features.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_prefs.h"
+ #include "brave/components/containers/core/mojom/containers.mojom.h"
+ #include "components/sync_preferences/testing_pref_service_syncable.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+@@ -487,4 +488,30 @@ TEST_F(ContainersServiceTest, CleanupFailureKeepsUsedSnapshot) {
+   EXPECT_TRUE(GetLocallyUsedContainerFromPrefs(prefs_, "container-id"));
+ }
+ 
++TEST_F(ContainersServiceTest, WorkspaceRegistryProvidesContainerIdentity) {
++  frankenbrowser::WorkspaceModel model;
++  ASSERT_TRUE(model.Create("work", "work-container", "Work"));
++  ASSERT_TRUE(frankenbrowser::SaveWorkspacePrefs(prefs_, model.snapshot()));
++  auto container = service_->GetRuntimeContainerById("work-container");
++  ASSERT_TRUE(container);
++  EXPECT_EQ(container->name, "Work");
++  EXPECT_TRUE(service_->IsContainerConfined("work-container"));
++  ASSERT_TRUE(model.Rename("work", "Office"));
++  ASSERT_TRUE(frankenbrowser::SaveWorkspacePrefs(prefs_, model.snapshot()));
++  EXPECT_EQ(service_->GetRuntimeContainerById("work-container")->name, "Office");
++  ASSERT_TRUE(model.BeginDeletion("work"));
++  ASSERT_TRUE(frankenbrowser::SaveWorkspacePrefs(prefs_, model.snapshot()));
++  EXPECT_FALSE(service_->GetRuntimeContainerById("work-container"));
++}
++
++TEST_F(ContainersServiceTest, EmptyWorkspaceContainerSurvivesOrphanCleanup) {
++  frankenbrowser::WorkspaceModel model;
++  ASSERT_TRUE(model.Create("work", "work-container", "Work"));
++  ASSERT_TRUE(frankenbrowser::SaveWorkspacePrefs(prefs_, model.snapshot()));
++  SetLocallyUsedContainerToPrefs(MakeContainer("work-container", "Work"), prefs_);
++  service_->ScheduleOrphanedContainersCleanupForTesting();
++  EXPECT_TRUE(delegate_->delete_requests().empty());
++  EXPECT_TRUE(service_->GetRuntimeContainerById("work-container"));
++}
++
+ }  // namespace containers
+diff --git a/components/containers/core/browser/prefs_registration.cc b/components/containers/core/browser/prefs_registration.cc
+index 4be036a34..2bbf38df6 100644
+--- a/components/containers/core/browser/prefs_registration.cc
++++ b/components/containers/core/browser/prefs_registration.cc
+@@ -11,6 +11,7 @@
+ #include "brave/components/containers/core/browser/pref_names.h"
+ #include "brave/components/containers/core/browser/prefs.h"
+ #include "brave/components/containers/core/common/features.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_prefs.h"
+ #include "components/pref_registry/pref_registry_syncable.h"
+ 
+ namespace containers {
+@@ -35,6 +36,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
+       user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
+   registry->RegisterDictionaryPref(prefs::kLocallyUsedContainers);
+   registry->RegisterDictionaryPref(prefs::kNewTabTarget);
++  frankenbrowser::RegisterWorkspacePrefs(registry);
+ }
+ 
+ }  // namespace containers
+diff --git a/components/frankenbrowser/workspaces/BUILD.gn b/components/frankenbrowser/workspaces/BUILD.gn
+index 7ed7dbc8f..e748b353d 100644
+--- a/components/frankenbrowser/workspaces/BUILD.gn
++++ b/components/frankenbrowser/workspaces/BUILD.gn
+@@ -3,6 +3,8 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
++import("//testing/test.gni")
++
+ source_set("workspaces") {
+   sources = [
+     "workspace_model.cc",
+@@ -25,19 +27,45 @@ source_set("prefs") {
+   public_deps = [ ":workspaces" ]
+   deps = [
+     "//base",
+-    "//components/pref_registry",
+     "//components/prefs",
+   ]
+ }
+ 
+ source_set("unit_tests") {
+   testonly = true
+-  sources = [ "workspace_prefs_unittest.cc" ]
++  sources = [
++    "workspace_prefs_unittest.cc",
++    "workspace_service_unittest.cc",
++  ]
+   deps = [
+     ":prefs",
++    ":service",
+     "//base",
++    "//base/test:test_support",
+     "//components/prefs",
+-    "//components/sync_preferences:test_support",
++    "//components/prefs:test_support",
+     "//testing/gtest",
+   ]
+ }
++
++source_set("service") {
++  sources = [
++    "workspace_service.cc",
++    "workspace_service.h",
++  ]
++  public_deps = [
++    ":workspaces",
++    "//base",
++  ]
++  deps = [
++    ":prefs",
++    "//components/prefs",
++  ]
++}
++
++test("workspace_service_tests") {
++  deps = [
++    ":unit_tests",
++    "//base/test:run_all_unittests",
++  ]
++}
+diff --git a/components/frankenbrowser/workspaces/workspace_prefs.cc b/components/frankenbrowser/workspaces/workspace_prefs.cc
+index 0156cf655..6e0114e77 100644
+--- a/components/frankenbrowser/workspaces/workspace_prefs.cc
++++ b/components/frankenbrowser/workspaces/workspace_prefs.cc
+@@ -8,7 +8,7 @@
+ #include <utility>
+ 
+ #include "base/values.h"
+-#include "components/pref_registry/pref_registry_syncable.h"
++#include "components/prefs/pref_registry_simple.h"
+ #include "components/prefs/pref_service.h"
+ 
+ namespace frankenbrowser {
+@@ -46,7 +46,7 @@ std::optional<WorkspaceState> StateFromString(std::string_view state) {
+ 
+ }  // namespace
+ 
+-void RegisterWorkspacePrefs(user_prefs::PrefRegistrySyncable* registry) {
++void RegisterWorkspacePrefs(PrefRegistrySimple* registry) {
+   registry->RegisterDictionaryPref(kWorkspaceStatePref);
+ }
+ 
+diff --git a/components/frankenbrowser/workspaces/workspace_prefs.h b/components/frankenbrowser/workspaces/workspace_prefs.h
+index b10ae4250..581bd3ada 100644
+--- a/components/frankenbrowser/workspaces/workspace_prefs.h
++++ b/components/frankenbrowser/workspaces/workspace_prefs.h
+@@ -11,16 +11,14 @@
+ #include "brave/components/frankenbrowser/workspaces/workspace_model.h"
+ 
+ class PrefService;
+-namespace user_prefs {
+-class PrefRegistrySyncable;
+-}
++class PrefRegistrySimple;
+ 
+ namespace frankenbrowser {
+ 
+ inline constexpr char kWorkspaceStatePref[] = "frankenbrowser.workspaces.state";
+ 
+ // Local-only: tab state and container identities must not be partially synced.
+-void RegisterWorkspacePrefs(user_prefs::PrefRegistrySyncable* registry);
++void RegisterWorkspacePrefs(PrefRegistrySimple* registry);
+ // Missing data yields an empty model. Malformed data yields nullopt and must
+ // block workspace browsing until recovered; never silently use plain tabs.
+ std::optional<WorkspaceSnapshot> LoadWorkspacePrefs(const PrefService& prefs);
+diff --git a/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc b/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc
+index 5f0e759a9..905bb589a 100644
+--- a/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc
++++ b/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc
+@@ -6,7 +6,7 @@
+ #include "brave/components/frankenbrowser/workspaces/workspace_prefs.h"
+ 
+ #include "base/values.h"
+-#include "components/sync_preferences/testing_pref_service_syncable.h"
++#include "components/prefs/testing_pref_service.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+ namespace frankenbrowser {
+@@ -15,7 +15,7 @@ namespace {
+ class WorkspacePrefsTest : public testing::Test {
+  protected:
+   void SetUp() override { RegisterWorkspacePrefs(prefs_.registry()); }
+-  sync_preferences::TestingPrefServiceSyncable prefs_;
++  TestingPrefServiceSimple prefs_;
+ };
+ 
+ TEST_F(WorkspacePrefsTest, MissingStateStartsEmpty) {
+diff --git a/components/frankenbrowser/workspaces/workspace_service.cc b/components/frankenbrowser/workspaces/workspace_service.cc
+new file mode 100644
+index 000000000..917266a30
+--- /dev/null
++++ b/components/frankenbrowser/workspaces/workspace_service.cc
+@@ -0,0 +1,161 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include "brave/components/frankenbrowser/workspaces/workspace_service.h"
++
++#include <utility>
++
++#include "base/check.h"
++#include "base/functional/bind.h"
++#include "base/uuid.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_prefs.h"
++#include "components/prefs/pref_service.h"
++
++namespace frankenbrowser {
++
++WorkspaceService::WorkspaceService(PrefService& prefs,
++                                   std::unique_ptr<Delegate> delegate)
++    : prefs_(prefs), delegate_(std::move(delegate)) {
++  CHECK(delegate_);
++  if (auto snapshot = LoadWorkspacePrefs(prefs)) {
++    available_ = model_.Restore(std::move(*snapshot));
++  }
++}
++
++WorkspaceService::~WorkspaceService() = default;
++
++void WorkspaceService::Shutdown() {
++  shutdown_ = true;
++  weak_factory_.InvalidateWeakPtrs();
++  delegate_.reset();
++}
++
++std::optional<std::string> WorkspaceService::Create(std::string name) {
++  if (!available() || busy_) {
++    return std::nullopt;
++  }
++  const auto id = base::Uuid::GenerateRandomV4().AsLowercaseString();
++  const auto container = base::Uuid::GenerateRandomV4().AsLowercaseString();
++  if (!model_.Create(id, container, std::move(name)) || !Persist()) {
++    return std::nullopt;
++  }
++  observers_.Notify();
++  return id;
++}
++
++bool WorkspaceService::Rename(std::string_view id, std::string name) {
++  if (!available() || busy_ || !model_.Rename(id, std::move(name)) ||
++      !Persist()) {
++    return false;
++  }
++  observers_.Notify();
++  return true;
++}
++
++bool WorkspaceService::Activate(std::string_view id) {
++  if (!available() || busy_ || !model_.Activate(id) || !Persist()) {
++    return false;
++  }
++  observers_.Notify();
++  return true;
++}
++
++base::CallbackListSubscription WorkspaceService::Observe(
++    base::RepeatingClosure observer) {
++  return observers_.Add(std::move(observer));
++}
++
++bool WorkspaceService::Persist() {
++  if (!SaveWorkspacePrefs(*prefs_, model_.snapshot())) {
++    available_ = false;
++    return false;
++  }
++  return true;
++}
++
++void WorkspaceService::Delete(std::string id, Completion completion) {
++  const auto* workspace = model_.Find(id);
++  if (!available() || busy_ || !workspace ||
++      workspace->state == WorkspaceState::kDeleted) {
++    std::move(completion).Run(false);
++    return;
++  }
++  busy_ = true;
++  if (workspace->state == WorkspaceState::kReady) {
++    before_deletion_ = model_.snapshot();
++    CHECK(model_.BeginDeletion(id));
++    CHECK(Persist());
++  }
++  // Always close again on retry: crash restoration may have recreated content
++  // after the clearing-storage checkpoint was written.
++  prefs_->CommitPendingWrite(base::BindOnce(
++      &WorkspaceService::CloseContents, weak_factory_.GetWeakPtr(),
++      std::move(id), std::move(completion)));
++  observers_.Notify();
++}
++
++void WorkspaceService::CloseContents(std::string id, Completion completion) {
++  const auto* workspace = model_.Find(id);
++  CHECK(workspace);
++  delegate_->CloseContainerContents(
++      workspace->container_id,
++      base::BindOnce(&WorkspaceService::OnContentsClosed,
++                     weak_factory_.GetWeakPtr(), std::move(id),
++                     std::move(completion)));
++}
++
++void WorkspaceService::OnContentsClosed(std::string id,
++                                        Completion completion,
++                                        bool closed) {
++  if (!closed) {
++    if (before_deletion_) {
++      CHECK(model_.Restore(std::move(*before_deletion_)));
++      before_deletion_.reset();
++      CHECK(Persist());
++    }
++    Finish(std::move(completion), false);
++    return;
++  }
++  before_deletion_.reset();
++  if (model_.Find(id)->state == WorkspaceState::kClosingTabs) {
++    CHECK(model_.ConfirmTabsClosed(id));
++  }
++  CHECK(Persist());
++  prefs_->CommitPendingWrite(base::BindOnce(
++      &WorkspaceService::ClearStorage, weak_factory_.GetWeakPtr(),
++      std::move(id), std::move(completion)));
++}
++
++void WorkspaceService::ClearStorage(std::string id, Completion completion) {
++  const auto* workspace = model_.Find(id);
++  CHECK(workspace);
++  delegate_->DeleteContainerStorage(
++      workspace->container_id,
++      base::BindOnce(&WorkspaceService::OnStorageCleared,
++                     weak_factory_.GetWeakPtr(), std::move(id),
++                     std::move(completion)));
++}
++
++void WorkspaceService::OnStorageCleared(std::string id,
++                                        Completion completion,
++                                        bool cleared) {
++  if (!cleared) {
++    Finish(std::move(completion), false);
++    return;
++  }
++  CHECK(model_.CompleteStorageDeletion(id, true));
++  CHECK(Persist());
++  prefs_->CommitPendingWrite(base::BindOnce(&WorkspaceService::Finish,
++                                            weak_factory_.GetWeakPtr(),
++                                            std::move(completion), true));
++}
++
++void WorkspaceService::Finish(Completion completion, bool success) {
++  busy_ = false;
++  observers_.Notify();
++  std::move(completion).Run(success);
++}
++
++}  // namespace frankenbrowser
+diff --git a/components/frankenbrowser/workspaces/workspace_service.h b/components/frankenbrowser/workspaces/workspace_service.h
+new file mode 100644
+index 000000000..f1d69a7fe
+--- /dev/null
++++ b/components/frankenbrowser/workspaces/workspace_service.h
+@@ -0,0 +1,75 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#ifndef BRAVE_COMPONENTS_FRANKENBROWSER_WORKSPACES_WORKSPACE_SERVICE_H_
++#define BRAVE_COMPONENTS_FRANKENBROWSER_WORKSPACES_WORKSPACE_SERVICE_H_
++
++#include <memory>
++#include <optional>
++#include <string>
++#include <string_view>
++
++#include "base/callback_list.h"
++#include "base/functional/callback.h"
++#include "base/memory/raw_ref.h"
++#include "base/memory/weak_ptr.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_model.h"
++
++class PrefService;
++
++namespace frankenbrowser {
++
++// One service per regular browser profile. Workspace/container records share
++// one preference snapshot; container storage is allocated lazily on navigation.
++class WorkspaceService {
++ public:
++  using Completion = base::OnceCallback<void(bool)>;
++  class Delegate {
++   public:
++    virtual ~Delegate() = default;
++    // Must complete only when all owned tabs, popups and previews have closed.
++    // false means closure was cancelled: storage must not be cleared.
++    virtual void CloseContainerContents(const std::string& container_id,
++                                        Completion completion) = 0;
++    virtual void DeleteContainerStorage(const std::string& container_id,
++                                        Completion completion) = 0;
++  };
++
++  WorkspaceService(PrefService& prefs, std::unique_ptr<Delegate> delegate);
++  ~WorkspaceService();
++  void Shutdown();
++
++  bool available() const { return available_ && !shutdown_; }
++  bool busy() const { return busy_; }
++  const WorkspaceModel& model() const { return model_; }
++  std::optional<std::string> Create(std::string name);
++  bool Rename(std::string_view id, std::string name);
++  bool Activate(std::string_view id);
++  // Also retries an interrupted deletion. Caller obtains user confirmation
++  // before invoking this method; UI can disable mutations while busy().
++  void Delete(std::string id, Completion completion);
++  base::CallbackListSubscription Observe(base::RepeatingClosure observer);
++
++ private:
++  bool Persist();
++  void CloseContents(std::string id, Completion completion);
++  void OnContentsClosed(std::string id, Completion completion, bool closed);
++  void ClearStorage(std::string id, Completion completion);
++  void OnStorageCleared(std::string id, Completion completion, bool cleared);
++  void Finish(Completion completion, bool success);
++
++  const raw_ref<PrefService> prefs_;
++  std::unique_ptr<Delegate> delegate_;
++  WorkspaceModel model_;
++  std::optional<WorkspaceSnapshot> before_deletion_;
++  bool available_ = false;
++  bool busy_ = false;
++  bool shutdown_ = false;
++  base::RepeatingClosureList observers_;
++  base::WeakPtrFactory<WorkspaceService> weak_factory_{this};
++};
++
++}  // namespace frankenbrowser
++#endif  // BRAVE_COMPONENTS_FRANKENBROWSER_WORKSPACES_WORKSPACE_SERVICE_H_
+diff --git a/components/frankenbrowser/workspaces/workspace_service_unittest.cc b/components/frankenbrowser/workspaces/workspace_service_unittest.cc
+new file mode 100644
+index 000000000..31c533257
+--- /dev/null
++++ b/components/frankenbrowser/workspaces/workspace_service_unittest.cc
+@@ -0,0 +1,152 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include "brave/components/frankenbrowser/workspaces/workspace_service.h"
++
++#include <memory>
++#include <utility>
++
++#include "base/test/task_environment.h"
++#include "base/test/test_future.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_prefs.h"
++#include "components/prefs/testing_pref_service.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace frankenbrowser {
++namespace {
++
++class FakeDelegate : public WorkspaceService::Delegate {
++ public:
++  void CloseContainerContents(const std::string& id,
++                              WorkspaceService::Completion done) override {
++    close = std::move(done);
++    close_requested.SetValue(id);
++  }
++  void DeleteContainerStorage(const std::string& id,
++                              WorkspaceService::Completion done) override {
++    clear = std::move(done);
++    clear_requested.SetValue(id);
++  }
++  WorkspaceService::Completion close;
++  WorkspaceService::Completion clear;
++  base::test::TestFuture<std::string> close_requested;
++  base::test::TestFuture<std::string> clear_requested;
++};
++
++class WorkspaceServiceTest : public testing::Test {
++ protected:
++  void SetUp() override {
++    RegisterWorkspacePrefs(prefs_.registry());
++    Restart();
++  }
++  void TearDown() override {
++    delegate_ = nullptr;
++    service_->Shutdown();
++  }
++  void Restart() {
++    if (service_) {
++      delegate_ = nullptr;
++      service_->Shutdown();
++    }
++    auto delegate = std::make_unique<FakeDelegate>();
++    delegate_ = delegate.get();
++    service_ = std::make_unique<WorkspaceService>(prefs_, std::move(delegate));
++  }
++  base::test::TaskEnvironment task_environment_;
++  TestingPrefServiceSimple prefs_;
++  std::unique_ptr<WorkspaceService> service_;
++  raw_ptr<FakeDelegate> delegate_ = nullptr;
++};
++
++TEST_F(WorkspaceServiceTest, CreateEditAndRestartPreserveContainer) {
++  const auto work = service_->Create("Work");
++  const auto home = service_->Create("Home");
++  ASSERT_TRUE(work);
++  ASSERT_TRUE(home);
++  const auto container = service_->model().ResolveContainer();
++  ASSERT_TRUE(container);
++  EXPECT_TRUE(service_->Rename(*work, "Office"));
++  EXPECT_TRUE(service_->Activate(*home));
++  EXPECT_NE(service_->model().ResolveContainer(), container);
++  Restart();
++  EXPECT_TRUE(service_->Activate(*work));
++  EXPECT_EQ(service_->model().ResolveContainer(), container);
++  EXPECT_EQ(service_->model().active()->name, "Office");
++}
++
++TEST_F(WorkspaceServiceTest,
++       DeleteWaitsForCloseThenStorageThenPersistsTombstone) {
++  const auto work = service_->Create("Work");
++  ASSERT_TRUE(work);
++  const auto container = *service_->model().ResolveContainer();
++  ASSERT_TRUE(service_->Create("Home"));
++  base::test::TestFuture<bool> done;
++  service_->Delete(*work, done.GetCallback());
++  EXPECT_TRUE(service_->busy());
++  EXPECT_FALSE(service_->Create("Blocked while deleting"));
++  EXPECT_FALSE(service_->model().ResolveContainer(*work));
++  EXPECT_EQ(delegate_->close_requested.Get(), container);
++  EXPECT_FALSE(delegate_->clear_requested.IsReady());
++  std::move(delegate_->close).Run(true);
++  EXPECT_EQ(delegate_->clear_requested.Get(), container);
++  EXPECT_FALSE(done.IsReady());
++  std::move(delegate_->clear).Run(true);
++  EXPECT_TRUE(done.Get());
++  EXPECT_FALSE(service_->busy());
++  Restart();
++  EXPECT_EQ(service_->model().Find(*work)->state, WorkspaceState::kDeleted);
++  EXPECT_FALSE(service_->Activate(*work));
++}
++
++TEST_F(WorkspaceServiceTest, CancelledCloseRetainsLoginAndRestoresSelection) {
++  const auto work = service_->Create("Work");
++  ASSERT_TRUE(work);
++  const auto container = service_->model().ResolveContainer();
++  base::test::TestFuture<bool> done;
++  service_->Delete(*work, done.GetCallback());
++  ASSERT_TRUE(delegate_->close_requested.Wait());
++  std::move(delegate_->close).Run(false);
++  EXPECT_FALSE(done.Get());
++  EXPECT_FALSE(delegate_->clear_requested.IsReady());
++  EXPECT_EQ(service_->model().ResolveContainer(), container);
++  Restart();
++  EXPECT_EQ(service_->model().ResolveContainer(), container);
++}
++
++TEST_F(WorkspaceServiceTest, FailedCleanupIsRetriedAfterRestart) {
++  const auto work = service_->Create("Work");
++  ASSERT_TRUE(work);
++  base::test::TestFuture<bool> done;
++  service_->Delete(*work, done.GetCallback());
++  ASSERT_TRUE(delegate_->close_requested.Wait());
++  std::move(delegate_->close).Run(true);
++  ASSERT_TRUE(delegate_->clear_requested.Wait());
++  std::move(delegate_->clear).Run(false);
++  EXPECT_FALSE(done.Get());
++  EXPECT_FALSE(service_->model().ResolveContainer());
++  Restart();
++  base::test::TestFuture<bool> retry;
++  service_->Delete(*work, retry.GetCallback());
++  ASSERT_TRUE(delegate_->close_requested.Wait());
++  // Even a resumed cleanup must close any contents recreated by restore.
++  std::move(delegate_->close).Run(true);
++  ASSERT_TRUE(delegate_->clear_requested.Wait());
++  std::move(delegate_->clear).Run(true);
++  EXPECT_TRUE(retry.Get());
++}
++
++TEST_F(WorkspaceServiceTest, CorruptRegistryBlocksMutations) {
++  prefs_.SetDict(kWorkspaceStatePref, base::DictValue());
++  Restart();
++  EXPECT_FALSE(service_->available());
++  EXPECT_FALSE(service_->Create("Work"));
++  EXPECT_FALSE(service_->Activate("missing"));
++  base::test::TestFuture<bool> done;
++  service_->Delete("missing", done.GetCallback());
++  EXPECT_FALSE(done.Get());
++}
++
++}  // namespace
++}  // namespace frankenbrowser
+diff --git a/patches/chrome-browser-ui-navigator-browser_navigator.cc.patch b/patches/chrome-browser-ui-navigator-browser_navigator.cc.patch
+index 0f5e7c60c..d0c322058 100644
+--- a/patches/chrome-browser-ui-navigator-browser_navigator.cc.patch
++++ b/patches/chrome-browser-ui-navigator-browser_navigator.cc.patch
+@@ -2,15 +2,17 @@ diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/u
+ index d5d5691f0b7dfdb1a8cc5671537826262c96addd..3179b96b31d79e11c3e90513d14557af33e8e2e2 100644
+ --- a/chrome/browser/ui/navigator/browser_navigator.cc
+ +++ b/chrome/browser/ui/navigator/browser_navigator.cc
+-@@ -206,6 +206,7 @@ bool ShouldForceCaptivePortalSigninIntoCurrentTab(
++@@ -206,6 +206,9 @@ bool ShouldForceCaptivePortalSigninIntoCurrentTab(
+  // Returns true on success. Otherwise, if changing params leads the browser
+  // into an erroneous state, returns false.
+  bool AdjustNavigateParamsForURL(NavigateParams* params) {
+-+  UpdateParams(params);
+++  if (!UpdateParams(params)) {
+++    return false;
+++  }
+    // Check for some chrome:// pages which we always want to open in a
+    // non-incognito window. Note that even though a ChromeOS guest session is
+    // technically an incognito window, these URLs are allowed.
+-@@ -578,7 +579,11 @@ std::unique_ptr<content::WebContents> CreateTargetContents(
++@@ -578,7 +581,11 @@ std::unique_ptr<content::WebContents> CreateTargetContents(
+    scoped_refptr<content::SiteInstance> initial_site_instance_for_new_contents =
+        params.opener ? params.opener->GetSiteInstance()
+                      : tab_util::GetSiteInstanceForNewTab(
+@@ -23,7 +25,7 @@ index d5d5691f0b7dfdb1a8cc5671537826262c96addd..3179b96b31d79e11c3e90513d14557af
+  
+    WebContents::CreateParams create_params(
+        params.browser->GetProfile(), initial_site_instance_for_new_contents);
+-@@ -987,6 +992,9 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
++@@ -987,6 +994,9 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+           params->user_gesture)) {
+        tab_to_insert->set_opener(
+            tabs::TabInterface::MaybeGetFromContents(params->source_contents));
+@@ -33,7 +35,7 @@ index d5d5691f0b7dfdb1a8cc5671537826262c96addd..3179b96b31d79e11c3e90513d14557af
+      }
+    }
+  
+-@@ -1004,6 +1012,9 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
++@@ -1004,6 +1014,9 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+             params->user_gesture)) {
+          tab_to_insert->set_opener(
+              tabs::TabInterface::MaybeGetFromContents(params->source_contents));
+diff --git a/rewrite/chrome/browser/ui/navigator/browser_navigator.cc.yaml b/rewrite/chrome/browser/ui/navigator/browser_navigator.cc.yaml
+index 985ba237d..337935240 100644
+--- a/rewrite/chrome/browser/ui/navigator/browser_navigator.cc.yaml
++++ b/rewrite/chrome/browser/ui/navigator/browser_navigator.cc.yaml
+@@ -9,7 +9,9 @@ substitutions:
+     preempt_function_impl:
+       function_name: AdjustNavigateParamsForURL
+       code: |-
+-        UpdateParams(params);
++        if (!UpdateParams(params)) {
++          return false;
++        }
+ 
+   - description: |
+       Mark a tab opened from a empty new tab when the opener is set from sync.
+diff --git a/test/BUILD.gn b/test/BUILD.gn
+index 22c6fab63..e067d8828 100644
+--- a/test/BUILD.gn
++++ b/test/BUILD.gn
+@@ -724,8 +724,8 @@ test("brave_unit_tests") {
+   if (enable_containers) {
+     deps += [
+       "//brave/browser/containers:unit_tests",
+-      "//brave/components/frankenbrowser/workspaces:unit_tests",
+       "//brave/browser/ui/containers:unit_tests",
++      "//brave/components/frankenbrowser/workspaces:unit_tests",
+ 
+       # For brave_bookmark_context_menu_controller_unittest.cc
+       "//brave/components/containers/core/browser:test_support",
+@@ -1507,7 +1507,10 @@ test("brave_browser_tests") {
+   }
+ 
+   if (enable_containers) {
+-    deps += [ "//brave/browser/containers:browser_tests" ]
++    deps += [
++      "//brave/browser/containers:browser_tests",
++      "//brave/browser/frankenbrowser:browser_tests",
++    ]
+   }
+ 
+   if (enable_traffic_control) {
+-- 
+2.56.0
+

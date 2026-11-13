@@ -16,14 +16,16 @@
       "url": "https://github.com/brave/brave-core.git",
       "revision": "87ae149952e881f349220173811d6954f98f14ee",
       "branch_at_checkout": "master",
-      "shallow": true
+      "shallow": true,
+      "history_note": "Deepened by 200 commits for release timestamp generation; still shallow"
     }
   ],
   "engine_dependencies": {
     "chromium": {
       "version": "158.0.8127.37",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "bootstrap started; source clone in progress, not yet built"
+      "status": "source, DEPS and pinned toolchains synchronized; component browser/test build in progress",
+      "revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4"
     },
     "firefox": {
       "version": "160.0",
@@ -34,7 +36,14 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "8863c9fe31e2484c8bf5e1e2319554cf03c7530d",
-    "patch": "patches/0001-workspace-foundation.patch"
+    "revision": "1a05146dbb30aa571f8e3f33e59f8423eb39eae6",
+    "patches": [
+      "patches/0001-workspace-foundation.patch",
+      "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
+      "patches/0003-Add-live-workspace-controls-and-initial-tab-projecti.patch",
+      "patches/0004-Harden-workspace-visibility-deletion-recovery-and-br.patch",
+      "patches/0005-Scope-semantic-tab-search-to-workspace-identity-and-.patch"
+    ],
+    "feature": "FrankenbrowserWorkspaces"
   }
 }
