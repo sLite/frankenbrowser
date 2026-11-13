@@ -16,7 +16,9 @@ Discover the latest official stable desktop Brave release from the official
 brave/brave-browser release metadata, verify its brave-core tag/commit and pinned
 Chromium version, and compare them with sources.lock.json. Never downgrade the
 current development snapshot to an older stable version. If no eligible newer
-stable release exists, report NO_UPDATE or AHEAD_OF_STABLE and finish.
+stable release exists, record NO_UPDATE or AHEAD_OF_STABLE for the source check,
+then check for a validated but unpublished current Frankenbrowser build. A
+publication backlog may be processed without changing or downgrading its source.
 
 For an eligible update, preserve the baseline and replay our changes in a
 separate, persistent maintenance checkout with independent Brave/Chromium working
@@ -38,8 +40,20 @@ refresh and verify the exported patch series and source lock, preserve rollback
 refs, and promote the verified local version as described in the runbook. Recheck
 the original source commits, local changes and running jobs before promotion.
 Routine local fixes, commits and verified local promotion are authorized by this
-scheduled maintenance request. Do not publish, push to upstream, create external
-PRs, install system packages or change the automation schedule.
+scheduled maintenance request. Build the non-component RPM with
+build/linux/build-rpm.py, then validate its installation and packaged startup in
+a disposable environment with the browser sandbox enabled. Follow
+docs/rpm-publishing.md and use scripts/publish-rpm.py with a validation report
+bound to the exact RPM hash and selected source lock. Publishing that verified
+Frankenbrowser RPM to the Gitea RPM registry configured in the canonical project's
+ignored owner-only publish.env is explicitly authorized. Keep credentials at
+/home/armin/git/frankenbrowser/publish.env; pass only its path, never its values,
+and do not copy it into worktrees, containers, commits or artifacts. Verify the
+remote package content and save the publication receipt. Never delete or replace
+an existing package version with different content. The first build for a source
+version uses RPM Release 1; different fork builds at the same version need a new
+RPM Release. Do not publish to any other destination, push Git branches, create
+external PRs, install packages on the host or change the schedule.
 
 On failure preserve the candidate, logs and baseline, and report the failing gate.
 Do not bypass tests, disable the browser sandbox, discard workspace features,
@@ -51,5 +65,5 @@ Write artifacts/upgrades/<run-id>/report.md and result.json in the canonical
 project. Update the tracked upgrade history when an upgrade is promoted. In the
 Orca result state the outcome, old/new Brave and Chromium versions, source SHAs,
 test results, candidate/build/report paths, any conflict fixes, whether promotion
-occurred, and rollback references. If a long build is required, wait and continue
+occurred, publication status and receipt, and rollback references. If a long build is required, wait and continue
 through validation; do not stop at starting a background build.

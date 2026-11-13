@@ -12,6 +12,7 @@ BUILD_SCRIPTS = {
     'build-browser.py', 'run-workspace-tests.py', 'test-browser-workspaces.py',
     'verify-after-current-build.py', 'sync.ts', 'autoninja.py',
     'autoninja', 'ninja', 'siso',
+    'build-rpm.py', 'publish-rpm.py',
 }
 
 

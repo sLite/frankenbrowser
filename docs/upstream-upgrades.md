@@ -54,8 +54,9 @@ extended and tested for separate build roots and resource limits.
   explanation from upstream; do not automatically replace a recorded tag.
 - Fetching, local candidate branches, compatibility fixes, local commits and
   promotion after the gates below are part of the authorized recurring job.
-  External publication, Git pushes, PR creation and system-wide installation are
-  outside this automation's scope.
+  Publication of a validated Frankenbrowser RPM to the Gitea registry configured
+  in the canonical ignored `publish.env` is also authorized. Git pushes, PR
+  creation, publication elsewhere and host-wide installation are outside scope.
 - Follow the repository instructions. In particular, never delete caches or
   build output to repair a failed upgrade. Preserve failed candidates and logs.
 
@@ -120,12 +121,15 @@ Compare with the active baseline before allocating a new browser checkout:
 
 | Condition | Result |
 | --- | --- |
-| Current base is newer than stable | `AHEAD_OF_STABLE` |
-| Same official base and engine | `NO_UPDATE` |
+| Current base is newer than stable | `AHEAD_OF_STABLE`; check publication backlog |
+| Same official base and engine | `NO_UPDATE`; check publication backlog |
 | Eligible newer stable and nondecreasing engine | Continue |
 | Ref cannot be verified, tag moved or versions disagree | `FAILED_DISCOVERY` |
 
 Do not update the active source lock for a no-op or discovery failure.
+If the current implementation has a validated but unpublished build, it may
+proceed through RPM build and package validation below without changing the source
+base. No source update and no publication backlog means finish without rebuilding.
 
 ## 3 Prepare the persistent candidate checkout
 
@@ -272,7 +276,7 @@ include the required shared libraries, resources, locales, data and helper files
 preserving executable permissions and verified symlinks. Do not copy the entire
 object/cache tree as a substitute for identifying runtime files.
 
-The current launcher directly uses `brave/src/out/frankenbrowser/brave`; it does
+The current launcher directly uses `brave/src/out/frankenbrowser/frankenbrowser`; it does
 not yet support versioned installed builds. Before the first automatic promotion,
 extend it and the staging tooling to select an active-build manifest with an
 explicit executable path and source provenance. Preserve the existing development
@@ -327,6 +331,28 @@ launch through the canonical launcher resolves to the staged build and passes a
 final smoke check. Do not switch an already-running user's browser to a new
 binary, migrate a real profile in the background, or replace system Brave.
 
+## 8 Build and publish the verified RPM
+
+Follow [RPM publishing](rpm-publishing.md). Use `build/linux/build-rpm.py` in the
+maintenance checkout to build and test the non-component configuration in its
+own output directory. Install and smoke-test the exact RPM in a disposable
+environment with a fresh profile and the browser sandbox enabled. A green
+component build alone is insufficient.
+
+Create the validation receipt from the exact RPM and selected source lock, and
+mark checks passed only after their recorded processes complete. Publish with
+`scripts/publish-rpm.py`, passing
+`--credentials /home/armin/git/frankenbrowser/publish.env` and an explicit
+`--validation-report` and `--record` under this run's artifacts. Never copy the
+credentials file into the maintenance worktree or a container. Use the configured
+owner's RPM registry, not Git release attachments or an unrelated destination.
+
+Wait for remote content verification and save the receipt. A conflicting package
+identity requires a new RPM Release, not deletion or replacement of the existing
+package. Preserve a locally promoted build if publication fails, report
+`FAILED_PUBLICATION` separately, and leave evidence for an explicit retry. Record
+`PUBLISHED` or `ALREADY_PUBLISHED` as publication outcomes only after verification.
+
 ## Failure handling and rollback
 
 Preserve candidate refs, source modifications owned by the failed adaptation,
@@ -361,6 +387,8 @@ Use `PROMOTED`, `NO_UPDATE`, `AHEAD_OF_STABLE`, `DEFERRED`,
 `FAILED_BUILD`, `FAILED_VALIDATION` or `FAILED_PROMOTION`. A successful scheduler
 launch is not proof of a promoted browser. Scheduled precheck deferrals appear
 in Orca as `skipped_precheck` and do not create an agent report.
+Record `FAILED_PUBLICATION` independently when local promotion succeeded but
+verified RPM publication did not; keep the local and remote outcomes distinct.
 
 The checked-in prompt is `automation/weekly-brave-upgrade.prompt.md`; scheduling
 metadata and the automation ID are in `automation/weekly-brave-upgrade.json`.

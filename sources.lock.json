@@ -36,13 +36,15 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "1a05146dbb30aa571f8e3f33e59f8423eb39eae6",
+    "revision": "c9713a6a3c2a9f1380460ae9db3ed32113110015",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
       "patches/0003-Add-live-workspace-controls-and-initial-tab-projecti.patch",
       "patches/0004-Harden-workspace-visibility-deletion-recovery-and-br.patch",
-      "patches/0005-Scope-semantic-tab-search-to-workspace-identity-and-.patch"
+      "patches/0005-Scope-semantic-tab-search-to-workspace-identity-and-.patch",
+      "patches/0006-Name-the-Linux-executable-frankenbrowser-and-align-r.patch",
+      "patches/0007-Give-Frankenbrowser-RPMs-an-independent-package-iden.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }

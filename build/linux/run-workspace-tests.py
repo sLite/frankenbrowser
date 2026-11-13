@@ -49,12 +49,15 @@ def main():
     ]
     commands += [[f'./{output}/{target}', '--test-launcher-jobs=1'] for target in targets]
     script = 'set -e\n' + '\n'.join(shlex.join(c) for c in commands)
+    private_files = []
+    if (root / 'publish.env').exists():
+        private_files = ['-v', f'/dev/null:{root / "publish.env"}:ro']
     subprocess.run(['podman', 'run', '--rm', '--userns=keep-id',
                     '--env', f'SISO_LIMITS=local={args.jobs},remote={args.jobs}',
                     '--env', 'PYTHONPATH=' + ':'.join(str(root / 'brave/src' / path)
                         for path in ['brave/script', 'tools/grit/grit/extern',
                                      'brave/vendor/requests', 'build']),
-                    '--security-opt=label=disable', '-v', f'{root}:{root}',
+                    '--security-opt=label=disable', '-v', f'{root}:{root}', *private_files,
                     '-w', str(root / 'brave/src'), image,
                     'bash', '-c', script], check=True)
     return 0

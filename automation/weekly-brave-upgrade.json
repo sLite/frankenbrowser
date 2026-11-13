@@ -15,6 +15,13 @@
     "timeoutSeconds": 60
   },
   "prompt_file": "automation/weekly-brave-upgrade.prompt.md",
-  "prompt_sha256": "97dbadc914309511a113fd51af9620823edd512367b6620b864a04707f93086f",
-  "runbook": "docs/upstream-upgrades.md"
+  "prompt_sha256": "afdfab6c72caadd6e15206338e9d23ace065bcf419c24799500cc34bc84ed867",
+  "runbook": "docs/upstream-upgrades.md",
+  "publication": {
+    "registry": "Gitea RPM",
+    "credentials_file": "publish.env",
+    "command": "scripts/publish-rpm.py",
+    "validation_required": true,
+    "runbook": "docs/rpm-publishing.md"
+  }
 }

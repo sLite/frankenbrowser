@@ -1,0 +1,116 @@
+From c9713a6a3c2a9f1380460ae9db3ed32113110015 Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Fri, 13 Nov 2026 21:07:47 +0100
+Subject: [PATCH] Give Frankenbrowser RPMs an independent package identity and
+ default profile
+
+---
+ build/config.gni                               |  5 +++++
+ .../chrome/common/chrome_paths_linux.cc        |  6 ++----
+ .../common/brave-browser/chromium-browser.info | 18 +++++++++---------
+ .../chrome-installer-linux-rpm-build.py.patch  |  9 ---------
+ 4 files changed, 16 insertions(+), 22 deletions(-)
+
+diff --git a/build/config.gni b/build/config.gni
+index 8ef00e938..e820ccd11 100644
+--- a/build/config.gni
++++ b/build/config.gni
+@@ -89,6 +89,11 @@ if (is_brave_origin_branded) {
+   brave_linux_package_name = "brave-browser"
+ }
+ 
++if (is_linux && !is_brave_origin_branded) {
++  brave_linux_package_name = "frankenbrowser"
++  brave_dist_name = "frankenbrowser"
++}
++
+ if (is_win) {
+   brave_exe = "$brave_exe.exe"
+   brave_underline_full_version =
+diff --git a/chromium_src/chrome/common/chrome_paths_linux.cc b/chromium_src/chrome/common/chrome_paths_linux.cc
+index 3064e7d47..546e7bc14 100644
+--- a/chromium_src/chrome/common/chrome_paths_linux.cc
++++ b/chromium_src/chrome/common/chrome_paths_linux.cc
+@@ -12,9 +12,7 @@
+ 
+ namespace {
+ 
+-// Brave doesn't use CHROME_CONFIG_HOME or Google Chrome's directory names; it
+-// always lives under BraveSoftware, with a channel-specific suffix and a
+-// separate name when Brave Origin branded.
++// Keep the fork's default profile separate from installed Brave profiles.
+ bool BraveGetDefaultUserDataDirectory(base::FilePath* result) {
+   auto env = base::Environment::Create();
+   base::FilePath config_dir = base::nix::GetXDGDirectory(
+@@ -26,7 +24,7 @@ bool BraveGetDefaultUserDataDirectory(base::FilePath* result) {
+ #if BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
+   *result = config_dir.Append("BraveSoftware/Brave-Origin" + data_dir_suffix);
+ #else
+-  *result = config_dir.Append("BraveSoftware/Brave-Browser" + data_dir_suffix);
++  *result = config_dir.Append("frankenbrowser" + data_dir_suffix);
+ #endif
+   return true;
+ }
+diff --git a/chromium_src/chrome/installer/linux/common/brave-browser/chromium-browser.info b/chromium_src/chrome/installer/linux/common/brave-browser/chromium-browser.info
+index f3658c1a1..6bdeccbdc 100644
+--- a/chromium_src/chrome/installer/linux/common/brave-browser/chromium-browser.info
++++ b/chromium_src/chrome/installer/linux/common/brave-browser/chromium-browser.info
+@@ -6,29 +6,29 @@
+ # chromium-browser packages for various platforms.
+ 
+ # Base name of the package.
+-PACKAGE="brave-browser"
++PACKAGE="frankenbrowser"
+ 
+ # Filename of the main executable (for generating launcher scripts, etc.)
+ PROGNAME=frankenbrowser
+ 
+ # Base directory for package installation.
+-INSTALLDIR=/opt/brave.com/brave
++INSTALLDIR=/opt/frankenbrowser
+ 
+ # Directory for device policy enrollments.
+-ENROLLMENTDIR=/etc/brave/policies/enrollment
++ENROLLMENTDIR=/etc/frankenbrowser/policies/enrollment
+ 
+ # Display string for desktop menu/icon.
+-MENUNAME="Brave Web Browser"
++MENUNAME="Frankenbrowser"
+ 
+ # Brief package description.
+-SHORTDESC="The web browser from Brave"
++SHORTDESC="A browser with isolated workspaces"
+ 
+ # Detailed package description.
+-FULLDESC="Browse faster by blocking ads and trackers that violate your privacy and cost you time and money."
++FULLDESC="A browser with isolated workspace identities, built on Brave and Chromium."
+ 
+ # Package maintainer information.
+-MAINTNAME="Brave Software"
+-MAINTMAIL="support@brave.com"
++MAINTNAME="Frankenbrowser contributors"
++MAINTMAIL="maintainers@frankenbrowser.invalid"
+ PRODUCTURL="https://brave.com/"
+ 
+-RDN="com.brave.Browser"
++RDN="org.frankenbrowser.Frankenbrowser"
+diff --git a/patches/chrome-installer-linux-rpm-build.py.patch b/patches/chrome-installer-linux-rpm-build.py.patch
+index ff8605f8c..fec949e52 100644
+--- a/patches/chrome-installer-linux-rpm-build.py.patch
++++ b/patches/chrome-installer-linux-rpm-build.py.patch
+@@ -18,12 +18,3 @@ index 43237aaad477263815bc59230a67d2da1f47a926..fc3b48726084075f085c1276ed4b78fa
+  
+      staging_dir = output_dir / f"rpm-staging-{channel}"
+      tmp_file_dir = output_dir / f"rpm-tmp-{channel}"
+-@@ -123,6 +125,8 @@ def main() -> None:
+-         with rpm_common_deps_file.open("r") as f:
+-             depends = f.read().replace("\n", ",")
+-         config.rpm_depends = depends
+-+        # Ensure that our signing key is up-to-date (brave/brave-browser#4205).
+-+        config.rpm_depends = f"brave-keyring >= 1.11-1, {depends}"
+- 
+-         if config.info_vars["PACKAGE"] != config.usr_bin_symlink_name:
+-             symlink = config.usr_bin_symlink_name
+-- 
+2.56.0
+

@@ -16,7 +16,7 @@ def main():
     if not re.fullmatch(r'[A-Za-z0-9_-]+', args.profile):
         parser.error('--profile must contain only letters, digits, underscores or hyphens')
     root = Path(__file__).resolve().parents[1]
-    executable = root / 'brave/src/out/frankenbrowser/brave'
+    executable = root / 'brave/src/out/frankenbrowser/frankenbrowser'
     if not executable.is_file():
         raise SystemExit('Browser is not built yet. Run python3 build/linux/build-browser.py first.')
     profile = root / 'profiles' / args.profile

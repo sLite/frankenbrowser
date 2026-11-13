@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Build and test a non-component Frankenbrowser, then create its RPM."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--jobs', type=int, default=6)
+    parser.add_argument('--build-dir', default='frankenbrowser-rpm')
+    parser.add_argument('--configuration', choices=['Static', 'Release'], default='Static')
+    parser.add_argument('--build-image', action='store_true')
+    parser.add_argument('--full-brave-features', action='store_true')
+    args = parser.parse_args()
+    if args.jobs < 1 or not re.fullmatch(r'[A-Za-z0-9_-]+', args.build_dir):
+        parser.error('positive jobs and a simple build directory name are required')
+    if args.build_dir == 'frankenbrowser':
+        parser.error('use a separate output directory to retain the current component build')
+    root = Path(__file__).resolve().parents[2]
+    active = subprocess.check_output(['podman', 'ps', '--format', '{{.Names}}'], text=True)
+    if 'frankenbrowser-build' in active.splitlines():
+        raise SystemExit('A browser build is active; wait for it and its validation continuation.')
+    core = root / 'brave/src/brave'
+    version = json.loads((core / 'package.json').read_text())['version']
+    # The bootstrap can leave a development PATCH=0 in the derived version file.
+    # Use Brave's own generator so the package and its source lock agree.
+    versioner = core / 'build/util/version.py'
+    version_file = root / 'brave/src/chrome/VERSION'
+    subprocess.run([sys.executable, str(versioner), 'update', str(version_file),
+                    '--brave-version', version], check=True)
+    subprocess.run([sys.executable, str(versioner), 'gen', str(version_file)], check=True)
+    builder = root / 'build/linux/build-browser.py'
+    common = [sys.executable, str(builder), '--configuration', args.configuration,
+              '--build-dir', args.build_dir, '--jobs', str(args.jobs), '--channel', 'release']
+    if args.full_brave_features:
+        common.append('--full-brave-features')
+    first = [*common, '--verify']
+    if args.build_image:
+        first.append('--build-image')
+    subprocess.run(first, cwd=root, check=True)
+    subprocess.run([*common, '--target', '//chrome/installer/linux:stable_rpm'],
+                   cwd=root, check=True)
+    output = root / 'brave/src/out' / args.build_dir
+    packages = sorted(output.glob(f'frankenbrowser-{version}-1.*.rpm'))
+    if not packages:
+        raise SystemExit('The RPM target returned without a Frankenbrowser RPM.')
+    for package in packages:
+        name = subprocess.check_output(['rpm', '-qp', '--qf', '%{NAME}', str(package)], text=True)
+        if name != 'frankenbrowser':
+            raise SystemExit('The generated RPM has an unexpected package identity.')
+        print(package)
+    print('Browser tests passed. Validate RPM installation and packaged startup before publishing.')
+
+
+if __name__ == '__main__':
+    main()

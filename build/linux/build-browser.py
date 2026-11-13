@@ -3,12 +3,16 @@
 
 import argparse
 from pathlib import Path
+import re
 import subprocess
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--jobs', type=int, default=6)
+    parser.add_argument('--configuration', choices=['Component', 'Static', 'Release'], default='Component')
+    parser.add_argument('--build-dir', default='frankenbrowser')
+    parser.add_argument('--channel', choices=['release', 'beta', 'dev', 'nightly'])
     parser.add_argument('--target', help='Optional comma-separated Brave build targets')
     parser.add_argument('--build-image', action='store_true')
     parser.add_argument('--verify', action='store_true',
@@ -18,6 +22,8 @@ def main():
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error('--jobs must be positive')
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', args.build_dir):
+        parser.error('--build-dir must be a simple directory name')
     root = Path(__file__).resolve().parents[2]
     image = 'localhost/frankenbrowser-build:ubuntu24.04'
     if args.build_image:
@@ -28,9 +34,11 @@ def main():
                               'install-build-deps.py')]:
             (context / name).write_bytes(source.read_bytes())
         subprocess.run(['podman', 'build', '-t', image, str(context)], check=True)
-    build = ['pnpm', 'run', 'build', 'Component', '-C', 'frankenbrowser',
+    build = ['pnpm', 'run', 'build', args.configuration, '-C', args.build_dir,
              '--gn', 'use_mold:false', '--gn', 'symbol_level:1',
              '--use_remoteexec', 'false', '--ninja', f'j:{args.jobs}']
+    if args.channel:
+        build += ['--channel', args.channel]
     if not args.full_brave_features:
         for feature in ['enable_ai_chat', 'enable_brave_wallet',
                         'enable_brave_rewards', 'enable_brave_news', 'enable_playlist']:
@@ -43,13 +51,17 @@ def main():
         build += ['--target', ','.join(dict.fromkeys(targets))]
     # Brave currently only forwards its Siso job option in remote builds.
     # Set Siso's native limit as well for local compilation.
+    private_files = []
+    if (root / 'publish.env').exists():
+        private_files = ['-v', f'/dev/null:{root / "publish.env"}:ro']
     subprocess.run(['podman', 'run', '--rm', '--name', 'frankenbrowser-build',
                     '--env', f'SISO_LIMITS=local={args.jobs},remote={args.jobs}',
                     '--userns=keep-id', '--security-opt=label=disable',
-                    '-v', f'{root}:{root}', '-w', str(root / 'brave/src/brave'),
+                    '-v', f'{root}:{root}', *private_files, '-w', str(root / 'brave/src/brave'),
                     image, *build], check=True)
     if args.verify:
-        subprocess.run(['python3', str(root / 'scripts/test-browser-workspaces.py')],
+        subprocess.run(['python3', str(root / 'scripts/test-browser-workspaces.py'),
+                        '--build-dir', args.build_dir],
                        check=True)
     return 0
 

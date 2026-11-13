@@ -15,6 +15,7 @@ requires a browser-interface port, with selective reuse of Zen code and assets.
 - [Implementation plan](docs/implementation-plan.md): architecture, feature mapping, milestones, acceptance criteria.
 - [Source and build notes](docs/source-checkouts.md): revisions, prerequisites, next build steps.
 - [Weekly Brave upgrades](docs/upstream-upgrades.md): release selection, candidate builds, validation, promotion and rollback.
+- [RPM building and publishing](docs/rpm-publishing.md): validated packages and the private Gitea registry.
 - [Source lock](sources.lock.json): exact revisions inspected.
 
 ## Product rule

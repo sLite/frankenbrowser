@@ -77,7 +77,8 @@ python3 scripts/run-frankenbrowser.py --profile workspaces-test
 The launcher enables `FrankenbrowserWorkspaces` and uses only the named directory
 under `profiles/`. Additional browser arguments follow `--`. The initial workspace
 is Home. Open the native workspace button to create Work, switch, rename or delete.
-The executable still carries upstream Brave branding at this stage.
+The executable is named `frankenbrowser`; the interface still carries upstream
+Brave branding at this stage.
 
 ## Smaller checks
 
