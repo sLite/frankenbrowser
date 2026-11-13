@@ -1,0 +1,865 @@
+From 8863c9fe31e2484c8bf5e1e2319554cf03c7530d Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Fri, 13 Nov 2026 18:03:57 +0100
+Subject: [PATCH] Add isolated workspace policy and persistent state foundation
+
+---
+ browser/containers/BUILD.gn                   |   1 +
+ .../containers/containers_service_factory.cc  |   2 +
+ components/frankenbrowser/workspaces/BUILD.gn |  43 ++++
+ .../workspaces/workspace_model.cc             | 183 +++++++++++++++
+ .../workspaces/workspace_model.h              |  78 +++++++
+ .../workspaces/workspace_model_test.cc        | 221 ++++++++++++++++++
+ .../workspaces/workspace_prefs.cc             | 113 +++++++++
+ .../workspaces/workspace_prefs.h              |  33 +++
+ .../workspaces/workspace_prefs_unittest.cc    |  80 +++++++
+ test/BUILD.gn                                 |   1 +
+ 10 files changed, 755 insertions(+)
+ create mode 100644 components/frankenbrowser/workspaces/BUILD.gn
+ create mode 100644 components/frankenbrowser/workspaces/workspace_model.cc
+ create mode 100644 components/frankenbrowser/workspaces/workspace_model.h
+ create mode 100644 components/frankenbrowser/workspaces/workspace_model_test.cc
+ create mode 100644 components/frankenbrowser/workspaces/workspace_prefs.cc
+ create mode 100644 components/frankenbrowser/workspaces/workspace_prefs.h
+ create mode 100644 components/frankenbrowser/workspaces/workspace_prefs_unittest.cc
+
+diff --git a/browser/containers/BUILD.gn b/browser/containers/BUILD.gn
+index 26de3d7d1..1ff2e6dd4 100644
+--- a/browser/containers/BUILD.gn
++++ b/browser/containers/BUILD.gn
+@@ -25,6 +25,7 @@ source_set("containers") {
+     "//brave/components/containers/content/browser",
+     "//brave/components/containers/core/browser",
+     "//brave/components/containers/core/common",
++    "//brave/components/frankenbrowser/workspaces:prefs",
+     "//chrome/browser/profiles:profile",
+     "//chrome/browser/ui/tab_contents",
+     "//chrome/browser/ui/tabs",
+diff --git a/browser/containers/containers_service_factory.cc b/browser/containers/containers_service_factory.cc
+index d7ffec7c1..c405d60be 100644
+--- a/browser/containers/containers_service_factory.cc
++++ b/browser/containers/containers_service_factory.cc
+@@ -12,6 +12,7 @@
+ #include "brave/components/containers/core/browser/containers_service.h"
+ #include "brave/components/containers/core/browser/prefs_registration.h"
+ #include "brave/components/containers/core/common/features.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_prefs.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/profiles/profile_selections.h"
+ #include "chrome/browser/sessions/tab_restore_service_factory.h"
+@@ -52,6 +53,7 @@ ContainersServiceFactory::~ContainersServiceFactory() = default;
+ void ContainersServiceFactory::RegisterProfilePrefs(
+     user_prefs::PrefRegistrySyncable* registry) {
+   containers::RegisterProfilePrefs(registry, chrome::GetChannel());
++  frankenbrowser::RegisterWorkspacePrefs(registry);
+ }
+ 
+ bool ContainersServiceFactory::ServiceIsCreatedWithBrowserContext() const {
+diff --git a/components/frankenbrowser/workspaces/BUILD.gn b/components/frankenbrowser/workspaces/BUILD.gn
+new file mode 100644
+index 000000000..7ed7dbc8f
+--- /dev/null
++++ b/components/frankenbrowser/workspaces/BUILD.gn
+@@ -0,0 +1,43 @@
++# Copyright (c) 2026 Frankenbrowser contributors.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++source_set("workspaces") {
++  sources = [
++    "workspace_model.cc",
++    "workspace_model.h",
++  ]
++}
++
++# A standalone test executable also runnable before the Chromium sync completes.
++executable("workspace_model_tests") {
++  testonly = true
++  sources = [ "workspace_model_test.cc" ]
++  deps = [ ":workspaces" ]
++}
++
++source_set("prefs") {
++  sources = [
++    "workspace_prefs.cc",
++    "workspace_prefs.h",
++  ]
++  public_deps = [ ":workspaces" ]
++  deps = [
++    "//base",
++    "//components/pref_registry",
++    "//components/prefs",
++  ]
++}
++
++source_set("unit_tests") {
++  testonly = true
++  sources = [ "workspace_prefs_unittest.cc" ]
++  deps = [
++    ":prefs",
++    "//base",
++    "//components/prefs",
++    "//components/sync_preferences:test_support",
++    "//testing/gtest",
++  ]
++}
+diff --git a/components/frankenbrowser/workspaces/workspace_model.cc b/components/frankenbrowser/workspaces/workspace_model.cc
+new file mode 100644
+index 000000000..6c85c79ad
+--- /dev/null
++++ b/components/frankenbrowser/workspaces/workspace_model.cc
+@@ -0,0 +1,183 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include "brave/components/frankenbrowser/workspaces/workspace_model.h"
++
++#include <algorithm>
++#include <set>
++#include <utility>
++
++namespace frankenbrowser {
++namespace {
++
++// Match the restricted alphabet accepted by Brave's container partition keys.
++bool IsValidId(std::string_view id) {
++  return !id.empty() && std::ranges::all_of(id, [](char c) {
++    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
++           (c >= '0' && c <= '9') || c == '-';
++  });
++}
++
++bool IsValidName(std::string_view name) {
++  return !name.empty() && name.find_first_not_of(" \t\r\n") != name.npos;
++}
++
++bool IsValidState(WorkspaceState state) {
++  switch (state) {
++    case WorkspaceState::kReady:
++    case WorkspaceState::kClosingTabs:
++    case WorkspaceState::kClearingStorage:
++    case WorkspaceState::kDeleted:
++      return true;
++  }
++  return false;
++}
++
++}  // namespace
++
++WorkspaceModel::WorkspaceModel() = default;
++WorkspaceModel::~WorkspaceModel() = default;
++
++bool WorkspaceModel::Create(std::string id,
++                            std::string container_id,
++                            std::string name) {
++  if (!IsValidId(id) || !IsValidId(container_id) || !IsValidName(name) ||
++      Find(id) || std::ranges::any_of(snapshot_.workspaces, [&](const auto& w) {
++        return w.container_id == container_id;
++      })) {
++    return false;
++  }
++  snapshot_.workspaces.push_back(
++      {std::move(id), std::move(container_id), std::move(name)});
++  if (snapshot_.active_id.empty()) {
++    snapshot_.active_id = snapshot_.workspaces.back().id;
++  }
++  return true;
++}
++
++bool WorkspaceModel::Rename(std::string_view id, std::string name) {
++  auto* workspace = FindMutable(id);
++  if (!workspace || workspace->state != WorkspaceState::kReady ||
++      !IsValidName(name)) {
++    return false;
++  }
++  workspace->name = std::move(name);
++  return true;
++}
++
++bool WorkspaceModel::Activate(std::string_view id) {
++  const auto* workspace = Find(id);
++  if (!workspace || workspace->state != WorkspaceState::kReady) {
++    return false;
++  }
++  snapshot_.active_id = workspace->id;
++  return true;
++}
++
++bool WorkspaceModel::BeginDeletion(std::string_view id) {
++  auto* workspace = FindMutable(id);
++  if (!workspace || workspace->state != WorkspaceState::kReady) {
++    return false;
++  }
++  workspace->state = WorkspaceState::kClosingTabs;
++  if (snapshot_.active_id == workspace->id) {
++    snapshot_.active_id.clear();
++    for (const auto& candidate : snapshot_.workspaces) {
++      if (candidate.state == WorkspaceState::kReady) {
++        snapshot_.active_id = candidate.id;
++        break;
++      }
++    }
++  }
++  return true;
++}
++
++bool WorkspaceModel::ConfirmTabsClosed(std::string_view id) {
++  auto* workspace = FindMutable(id);
++  if (!workspace || workspace->state != WorkspaceState::kClosingTabs) {
++    return false;
++  }
++  workspace->state = WorkspaceState::kClearingStorage;
++  return true;
++}
++
++bool WorkspaceModel::CompleteStorageDeletion(std::string_view id,
++                                             bool success) {
++  auto* workspace = FindMutable(id);
++  if (!workspace || workspace->state != WorkspaceState::kClearingStorage ||
++      !success) {
++    return false;
++  }
++  workspace->state = WorkspaceState::kDeleted;
++  return true;
++}
++
++const Workspace* WorkspaceModel::Find(std::string_view id) const {
++  for (const auto& workspace : snapshot_.workspaces) {
++    if (workspace.id == id) {
++      return &workspace;
++    }
++  }
++  return nullptr;
++}
++
++Workspace* WorkspaceModel::FindMutable(std::string_view id) {
++  for (auto& workspace : snapshot_.workspaces) {
++    if (workspace.id == id) {
++      return &workspace;
++    }
++  }
++  return nullptr;
++}
++
++const Workspace* WorkspaceModel::active() const {
++  const auto* workspace = Find(snapshot_.active_id);
++  return workspace && workspace->state == WorkspaceState::kReady ? workspace
++                                                                 : nullptr;
++}
++
++bool WorkspaceModel::IsVisible(std::string_view owner_id) const {
++  const auto* workspace = active();
++  return workspace && workspace->id == owner_id;
++}
++
++std::optional<std::string> WorkspaceModel::ResolveContainer(
++    std::optional<std::string_view> opener_workspace) const {
++  const auto* workspace = opener_workspace ? Find(*opener_workspace) : active();
++  if (!workspace || workspace->state != WorkspaceState::kReady) {
++    return std::nullopt;
++  }
++  return workspace->container_id;
++}
++
++bool WorkspaceModel::Restore(WorkspaceSnapshot snapshot) {
++  if (snapshot.version != WorkspaceSnapshot::kVersion) {
++    return false;
++  }
++  std::set<std::string> ids;
++  std::set<std::string> containers;
++  bool has_ready_workspace = false;
++  bool active_is_ready = false;
++  for (const auto& workspace : snapshot.workspaces) {
++    if (!IsValidId(workspace.id) || !IsValidId(workspace.container_id) ||
++        !IsValidName(workspace.name) || !IsValidState(workspace.state) ||
++        !ids.insert(workspace.id).second ||
++        !containers.insert(workspace.container_id).second) {
++      return false;
++    }
++    if (workspace.state == WorkspaceState::kReady) {
++      has_ready_workspace = true;
++      active_is_ready |= workspace.id == snapshot.active_id;
++    }
++  }
++  if ((has_ready_workspace && !active_is_ready) ||
++      (!has_ready_workspace && !snapshot.active_id.empty())) {
++    return false;
++  }
++  snapshot_ = std::move(snapshot);
++  return true;
++}
++
++}  // namespace frankenbrowser
+diff --git a/components/frankenbrowser/workspaces/workspace_model.h b/components/frankenbrowser/workspaces/workspace_model.h
+new file mode 100644
+index 000000000..9ebdf8872
+--- /dev/null
++++ b/components/frankenbrowser/workspaces/workspace_model.h
+@@ -0,0 +1,78 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#ifndef BRAVE_COMPONENTS_FRANKENBROWSER_WORKSPACES_WORKSPACE_MODEL_H_
++#define BRAVE_COMPONENTS_FRANKENBROWSER_WORKSPACES_WORKSPACE_MODEL_H_
++
++#include <optional>
++#include <string>
++#include <string_view>
++#include <vector>
++
++namespace frankenbrowser {
++
++// Transitions are persisted by the browser adapter before performing side
++// effects. Deleted records remain as tombstones so stale sessions cannot revive
++// identities.
++enum class WorkspaceState { kReady, kClosingTabs, kClearingStorage, kDeleted };
++
++struct Workspace {
++  std::string id;
++  std::string container_id;
++  std::string name;
++  WorkspaceState state = WorkspaceState::kReady;
++  bool operator==(const Workspace&) const = default;
++};
++
++struct WorkspaceSnapshot {
++  static constexpr int kVersion = 1;
++  int version = kVersion;
++  std::vector<Workspace> workspaces;
++  std::string active_id;
++  bool operator==(const WorkspaceSnapshot&) const = default;
++};
++
++// Browser-side policy only: this model neither owns WebContents nor clears
++// disk. All callers must run on the browser UI sequence. IDs are generated by
++// the adapter; names are display labels and never used as storage partition
++// keys.
++class WorkspaceModel {
++ public:
++  WorkspaceModel();
++  ~WorkspaceModel();
++
++  bool Create(std::string id, std::string container_id, std::string name);
++  bool Rename(std::string_view id, std::string name);
++  bool Activate(std::string_view id);
++
++  // Call only after the user has resolved any beforeunload cancellation.
++  bool BeginDeletion(std::string_view id);
++  // The adapter must verify all tabs, popups and previews are closed first.
++  bool ConfirmTabsClosed(std::string_view id);
++  // Cleanup failures leave a retryable kClearingStorage record.
++  bool CompleteStorageDeletion(std::string_view id, bool success);
++
++  const Workspace* Find(std::string_view id) const;
++  const Workspace* active() const;
++  bool IsVisible(std::string_view owner_id) const;
++
++  // No opener means a user action: use the active workspace. A supplied but
++  // invalid/deleting opener fails closed instead of borrowing the active login.
++  std::optional<std::string> ResolveContainer(
++      std::optional<std::string_view> opener_workspace = std::nullopt) const;
++
++  const WorkspaceSnapshot& snapshot() const { return snapshot_; }
++  // Validates the entire snapshot before replacing state. Unknown versions,
++  // duplicate identities and invalid active records are rejected atomically.
++  bool Restore(WorkspaceSnapshot snapshot);
++
++ private:
++  Workspace* FindMutable(std::string_view id);
++  WorkspaceSnapshot snapshot_;
++};
++
++}  // namespace frankenbrowser
++
++#endif  // BRAVE_COMPONENTS_FRANKENBROWSER_WORKSPACES_WORKSPACE_MODEL_H_
+diff --git a/components/frankenbrowser/workspaces/workspace_model_test.cc b/components/frankenbrowser/workspaces/workspace_model_test.cc
+new file mode 100644
+index 000000000..6fc9c6f13
+--- /dev/null
++++ b/components/frankenbrowser/workspaces/workspace_model_test.cc
+@@ -0,0 +1,221 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include "brave/components/frankenbrowser/workspaces/workspace_model.h"
++
++#include <cstdlib>
++#include <iostream>
++#include <string_view>
++
++namespace frankenbrowser {
++namespace {
++
++// Kept dependency-free so the same tests run before Chromium is available.
++#define EXPECT(condition)                                                  \
++  do {                                                                     \
++    if (!(condition)) {                                                    \
++      std::cerr << __func__ << ':' << __LINE__ << ": " #condition << '\n'; \
++      std::exit(EXIT_FAILURE);                                             \
++    }                                                                      \
++  } while (false)
++
++WorkspaceModel WorkAndHome() {
++  WorkspaceModel model;
++  EXPECT(model.Create("work", "work-container", "Work"));
++  EXPECT(model.Create("home", "home-container", "Home"));
++  return model;
++}
++
++void EmptyWorkspaceRequiresCreation() {
++  WorkspaceModel model;
++  EXPECT(!model.active());
++  EXPECT(!model.ResolveContainer());
++  EXPECT(!model.IsVisible("work"));
++  EXPECT(!model.Activate("work"));
++}
++
++void NewTabsFollowActiveWorkspace() {
++  auto model = WorkAndHome();
++  EXPECT(model.ResolveContainer() == "work-container");
++  EXPECT(model.IsVisible("work"));
++  EXPECT(!model.IsVisible("home"));
++  EXPECT(model.Activate("home"));
++  EXPECT(model.ResolveContainer() == "home-container");
++  EXPECT(model.IsVisible("home"));
++  EXPECT(!model.IsVisible("work"));
++}
++
++void BackgroundOpenersKeepTheirIdentity() {
++  auto model = WorkAndHome();
++  EXPECT(model.Activate("home"));
++  EXPECT(model.ResolveContainer("work") == "work-container");
++  EXPECT(!model.IsVisible("work"));
++  EXPECT(!model.ResolveContainer("unknown"));
++  EXPECT(!model.ResolveContainer(std::string_view()));
++  EXPECT(model.ResolveContainer() == "home-container");
++}
++
++void RenamingPreservesIdentity() {
++  auto model = WorkAndHome();
++  EXPECT(model.Rename("work", "Office"));
++  EXPECT(model.active()->name == "Office");
++  EXPECT(model.ResolveContainer() == "work-container");
++  EXPECT(!model.Rename("work", " \t\n"));
++  EXPECT(model.active()->name == "Office");
++  // Display names need not be unique; they are never identity keys.
++  EXPECT(model.Rename("home", "Office"));
++  EXPECT(model.Activate("home"));
++  EXPECT(model.ResolveContainer() == "home-container");
++}
++
++void IdentityMustBeUniqueAndPartitionSafe() {
++  auto model = WorkAndHome();
++  const auto original = model.snapshot();
++  EXPECT(!model.Create("work", "another", "Duplicate"));
++  EXPECT(!model.Create("other", "work-container", "Duplicate container"));
++  EXPECT(!model.Create("../work", "another", "Invalid"));
++  EXPECT(!model.Create("other", "../container", "Invalid"));
++  EXPECT(!model.Create("", "another", "Invalid"));
++  EXPECT(!model.Create("other", "", "Invalid"));
++  EXPECT(!model.Create("other", "another", ""));
++  EXPECT(model.snapshot() == original);
++}
++
++void DeletionBlocksRoutingBeforeCleanup() {
++  auto model = WorkAndHome();
++  EXPECT(model.BeginDeletion("work"));
++  EXPECT(model.active()->id == "home");
++  EXPECT(!model.Activate("work"));
++  EXPECT(!model.Rename("work", "Office"));
++  EXPECT(!model.IsVisible("work"));
++  EXPECT(!model.ResolveContainer("work"));
++  EXPECT(model.ResolveContainer() == "home-container");
++  // Storage cannot be erased before content closure is acknowledged.
++  EXPECT(!model.CompleteStorageDeletion("work", true));
++  EXPECT(model.Find("work")->state == WorkspaceState::kClosingTabs);
++  EXPECT(model.ConfirmTabsClosed("work"));
++  EXPECT(!model.CompleteStorageDeletion("work", false));
++  EXPECT(model.Find("work")->state == WorkspaceState::kClearingStorage);
++  EXPECT(model.CompleteStorageDeletion("work", true));
++  EXPECT(model.Find("work")->state == WorkspaceState::kDeleted);
++  EXPECT(!model.ResolveContainer("work"));
++  EXPECT(!model.BeginDeletion("work"));
++  EXPECT(!model.ConfirmTabsClosed("work"));
++}
++
++void DeletedIdentityCannotBeReused() {
++  auto model = WorkAndHome();
++  EXPECT(model.BeginDeletion("work"));
++  EXPECT(model.ConfirmTabsClosed("work"));
++  EXPECT(model.CompleteStorageDeletion("work", true));
++  EXPECT(!model.Create("work", "fresh-container", "Work"));
++  EXPECT(!model.Create("fresh-work", "work-container", "Work"));
++  EXPECT(model.Create("fresh-work", "fresh-container", "Work"));
++  EXPECT(model.Activate("fresh-work"));
++  EXPECT(model.ResolveContainer() == "fresh-container");
++}
++
++void DeletingInactiveWorkspaceKeepsSelection() {
++  auto model = WorkAndHome();
++  EXPECT(model.BeginDeletion("home"));
++  EXPECT(model.active()->id == "work");
++  EXPECT(model.ResolveContainer() == "work-container");
++  EXPECT(!model.ResolveContainer("home"));
++}
++
++void DeletingLastWorkspaceDoesNotFallBackToDefaultContainer() {
++  WorkspaceModel model;
++  EXPECT(model.Create("work", "work-container", "Work"));
++  EXPECT(model.BeginDeletion("work"));
++  EXPECT(!model.active());
++  EXPECT(!model.ResolveContainer());
++  EXPECT(!model.IsVisible("work"));
++  EXPECT(model.Create("home", "home-container", "Home"));
++  EXPECT(model.ResolveContainer() == "home-container");
++}
++
++void RestartPreservesSelectionAndDeletionProgress() {
++  auto model = WorkAndHome();
++  EXPECT(model.Activate("home"));
++  WorkspaceModel restarted;
++  EXPECT(restarted.Restore(model.snapshot()));
++  EXPECT(restarted.ResolveContainer() == "home-container");
++  EXPECT(restarted.ResolveContainer("work") == "work-container");
++  EXPECT(restarted.BeginDeletion("work"));
++  WorkspaceModel after_close_crash;
++  EXPECT(after_close_crash.Restore(restarted.snapshot()));
++  EXPECT(!after_close_crash.ResolveContainer("work"));
++  EXPECT(after_close_crash.ConfirmTabsClosed("work"));
++  WorkspaceModel after_cleanup_crash;
++  EXPECT(after_cleanup_crash.Restore(after_close_crash.snapshot()));
++  EXPECT(!after_cleanup_crash.ResolveContainer("work"));
++  EXPECT(after_cleanup_crash.CompleteStorageDeletion("work", true));
++  WorkspaceModel after_deletion;
++  EXPECT(after_deletion.Restore(after_cleanup_crash.snapshot()));
++  EXPECT(!after_deletion.Activate("work"));
++  EXPECT(after_deletion.ResolveContainer() == "home-container");
++}
++
++void InvalidSnapshotsAreRejectedAtomically() {
++  auto model = WorkAndHome();
++  const auto original = model.snapshot();
++  auto reject = [&](WorkspaceSnapshot invalid) {
++    EXPECT(!model.Restore(invalid));
++    EXPECT(model.snapshot() == original);
++  };
++  auto invalid = original;
++  invalid.version++;
++  reject(invalid);
++  invalid = original;
++  invalid.workspaces.push_back(invalid.workspaces.front());
++  reject(invalid);
++  invalid = original;
++  invalid.workspaces.back().container_id = "work-container";
++  reject(invalid);
++  invalid = original;
++  invalid.active_id = "missing";
++  reject(invalid);
++  invalid.active_id.clear();
++  reject(invalid);
++  invalid = original;
++  invalid.workspaces.front().state = WorkspaceState::kDeleted;
++  reject(invalid);
++  invalid = original;
++  invalid.workspaces.front().state = static_cast<WorkspaceState>(99);
++  reject(invalid);
++  invalid = original;
++  invalid.workspaces.front().container_id = "bad/path";
++  reject(invalid);
++}
++
++void RestartWithoutReadyWorkspaceRemainsUncontainedFree() {
++  WorkspaceModel model;
++  EXPECT(model.Create("work", "work-container", "Work"));
++  EXPECT(model.BeginDeletion("work"));
++  WorkspaceModel restarted;
++  EXPECT(restarted.Restore(model.snapshot()));
++  EXPECT(!restarted.ResolveContainer());
++  EXPECT(!restarted.Activate("work"));
++}
++
++}  // namespace
++}  // namespace frankenbrowser
++
++int main() {
++  using namespace frankenbrowser;
++  EmptyWorkspaceRequiresCreation();
++  NewTabsFollowActiveWorkspace();
++  BackgroundOpenersKeepTheirIdentity();
++  RenamingPreservesIdentity();
++  IdentityMustBeUniqueAndPartitionSafe();
++  DeletionBlocksRoutingBeforeCleanup();
++  DeletedIdentityCannotBeReused();
++  DeletingInactiveWorkspaceKeepsSelection();
++  DeletingLastWorkspaceDoesNotFallBackToDefaultContainer();
++  RestartPreservesSelectionAndDeletionProgress();
++  InvalidSnapshotsAreRejectedAtomically();
++  RestartWithoutReadyWorkspaceRemainsUncontainedFree();
++  std::cout << "12 workspace policy tests passed\n";
++}
+diff --git a/components/frankenbrowser/workspaces/workspace_prefs.cc b/components/frankenbrowser/workspaces/workspace_prefs.cc
+new file mode 100644
+index 000000000..0156cf655
+--- /dev/null
++++ b/components/frankenbrowser/workspaces/workspace_prefs.cc
+@@ -0,0 +1,113 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include "brave/components/frankenbrowser/workspaces/workspace_prefs.h"
++
++#include <utility>
++
++#include "base/values.h"
++#include "components/pref_registry/pref_registry_syncable.h"
++#include "components/prefs/pref_service.h"
++
++namespace frankenbrowser {
++namespace {
++
++const char* StateToString(WorkspaceState state) {
++  switch (state) {
++    case WorkspaceState::kReady:
++      return "ready";
++    case WorkspaceState::kClosingTabs:
++      return "closing_tabs";
++    case WorkspaceState::kClearingStorage:
++      return "clearing_storage";
++    case WorkspaceState::kDeleted:
++      return "deleted";
++  }
++  return nullptr;
++}
++
++std::optional<WorkspaceState> StateFromString(std::string_view state) {
++  if (state == "ready") {
++    return WorkspaceState::kReady;
++  }
++  if (state == "closing_tabs") {
++    return WorkspaceState::kClosingTabs;
++  }
++  if (state == "clearing_storage") {
++    return WorkspaceState::kClearingStorage;
++  }
++  if (state == "deleted") {
++    return WorkspaceState::kDeleted;
++  }
++  return std::nullopt;
++}
++
++}  // namespace
++
++void RegisterWorkspacePrefs(user_prefs::PrefRegistrySyncable* registry) {
++  registry->RegisterDictionaryPref(kWorkspaceStatePref);
++}
++
++std::optional<WorkspaceSnapshot> LoadWorkspacePrefs(const PrefService& prefs) {
++  if (!prefs.HasPrefPath(kWorkspaceStatePref)) {
++    return WorkspaceSnapshot();
++  }
++  const auto& dict = prefs.GetDict(kWorkspaceStatePref);
++  const auto version = dict.FindInt("version");
++  const auto* active_id = dict.FindString("active_id");
++  const auto* entries = dict.FindList("workspaces");
++  if (!version || !active_id || !entries) {
++    return std::nullopt;
++  }
++  WorkspaceSnapshot snapshot;
++  snapshot.version = *version;
++  snapshot.active_id = *active_id;
++  for (const auto& value : *entries) {
++    if (!value.is_dict()) {
++      return std::nullopt;
++    }
++    const auto& entry = value.GetDict();
++    const auto* id = entry.FindString("id");
++    const auto* container_id = entry.FindString("container_id");
++    const auto* name = entry.FindString("name");
++    const auto* state = entry.FindString("state");
++    if (!id || !container_id || !name || !state) {
++      return std::nullopt;
++    }
++    const auto parsed_state = StateFromString(*state);
++    if (!parsed_state) {
++      return std::nullopt;
++    }
++    snapshot.workspaces.push_back({*id, *container_id, *name, *parsed_state});
++  }
++  WorkspaceModel validator;
++  if (!validator.Restore(snapshot)) {
++    return std::nullopt;
++  }
++  return snapshot;
++}
++
++bool SaveWorkspacePrefs(PrefService& prefs, const WorkspaceSnapshot& snapshot) {
++  WorkspaceModel validator;
++  if (!validator.Restore(snapshot)) {
++    return false;
++  }
++  base::ListValue entries;
++  for (const auto& workspace : snapshot.workspaces) {
++    entries.Append(base::DictValue()
++                       .Set("id", workspace.id)
++                       .Set("container_id", workspace.container_id)
++                       .Set("name", workspace.name)
++                       .Set("state", StateToString(workspace.state)));
++  }
++  prefs.SetDict(kWorkspaceStatePref,
++                base::DictValue()
++                    .Set("version", snapshot.version)
++                    .Set("active_id", snapshot.active_id)
++                    .Set("workspaces", std::move(entries)));
++  return true;
++}
++
++}  // namespace frankenbrowser
+diff --git a/components/frankenbrowser/workspaces/workspace_prefs.h b/components/frankenbrowser/workspaces/workspace_prefs.h
+new file mode 100644
+index 000000000..b10ae4250
+--- /dev/null
++++ b/components/frankenbrowser/workspaces/workspace_prefs.h
+@@ -0,0 +1,33 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#ifndef BRAVE_COMPONENTS_FRANKENBROWSER_WORKSPACES_WORKSPACE_PREFS_H_
++#define BRAVE_COMPONENTS_FRANKENBROWSER_WORKSPACES_WORKSPACE_PREFS_H_
++
++#include <optional>
++
++#include "brave/components/frankenbrowser/workspaces/workspace_model.h"
++
++class PrefService;
++namespace user_prefs {
++class PrefRegistrySyncable;
++}
++
++namespace frankenbrowser {
++
++inline constexpr char kWorkspaceStatePref[] = "frankenbrowser.workspaces.state";
++
++// Local-only: tab state and container identities must not be partially synced.
++void RegisterWorkspacePrefs(user_prefs::PrefRegistrySyncable* registry);
++// Missing data yields an empty model. Malformed data yields nullopt and must
++// block workspace browsing until recovered; never silently use plain tabs.
++std::optional<WorkspaceSnapshot> LoadWorkspacePrefs(const PrefService& prefs);
++// Writes one validated snapshot. The caller must CommitPendingWrite and await
++// its callback before destructive effects; SetDict alone is not a disk barrier.
++bool SaveWorkspacePrefs(PrefService& prefs, const WorkspaceSnapshot& snapshot);
++
++}  // namespace frankenbrowser
++
++#endif  // BRAVE_COMPONENTS_FRANKENBROWSER_WORKSPACES_WORKSPACE_PREFS_H_
+diff --git a/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc b/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc
+new file mode 100644
+index 000000000..5f0e759a9
+--- /dev/null
++++ b/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc
+@@ -0,0 +1,80 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include "brave/components/frankenbrowser/workspaces/workspace_prefs.h"
++
++#include "base/values.h"
++#include "components/sync_preferences/testing_pref_service_syncable.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace frankenbrowser {
++namespace {
++
++class WorkspacePrefsTest : public testing::Test {
++ protected:
++  void SetUp() override { RegisterWorkspacePrefs(prefs_.registry()); }
++  sync_preferences::TestingPrefServiceSyncable prefs_;
++};
++
++TEST_F(WorkspacePrefsTest, MissingStateStartsEmpty) {
++  const auto snapshot = LoadWorkspacePrefs(prefs_);
++  ASSERT_TRUE(snapshot);
++  EXPECT_TRUE(snapshot->workspaces.empty());
++  EXPECT_TRUE(snapshot->active_id.empty());
++}
++
++TEST_F(WorkspacePrefsTest, RoundTripPreservesDeletionAndSelection) {
++  WorkspaceModel model;
++  ASSERT_TRUE(model.Create("work", "work-container", "Work"));
++  ASSERT_TRUE(model.Create("home", "home-container", "Home"));
++  ASSERT_TRUE(model.BeginDeletion("work"));
++  ASSERT_TRUE(model.ConfirmTabsClosed("work"));
++  ASSERT_TRUE(SaveWorkspacePrefs(prefs_, model.snapshot()));
++  const auto loaded = LoadWorkspacePrefs(prefs_);
++  ASSERT_TRUE(loaded);
++  EXPECT_EQ(*loaded, model.snapshot());
++  WorkspaceModel restored;
++  ASSERT_TRUE(restored.Restore(*loaded));
++  EXPECT_EQ(restored.ResolveContainer(), "home-container");
++  EXPECT_FALSE(restored.ResolveContainer("work"));
++}
++
++TEST_F(WorkspacePrefsTest, CorruptionDoesNotBecomeEmptyWorkspace) {
++  prefs_.SetDict(kWorkspaceStatePref, base::DictValue());
++  EXPECT_FALSE(LoadWorkspacePrefs(prefs_));
++  prefs_.SetDict(kWorkspaceStatePref,
++                 base::DictValue().Set("version", "wrong-type"));
++  EXPECT_FALSE(LoadWorkspacePrefs(prefs_));
++}
++
++TEST_F(WorkspacePrefsTest, InvalidWritePreservesSavedState) {
++  WorkspaceModel model;
++  ASSERT_TRUE(model.Create("work", "work-container", "Work"));
++  ASSERT_TRUE(SaveWorkspacePrefs(prefs_, model.snapshot()));
++  auto invalid = model.snapshot();
++  invalid.version++;
++  EXPECT_FALSE(SaveWorkspacePrefs(prefs_, invalid));
++  const auto loaded = LoadWorkspacePrefs(prefs_);
++  ASSERT_TRUE(loaded);
++  EXPECT_EQ(*loaded, model.snapshot());
++}
++
++TEST_F(WorkspacePrefsTest, TombstoneSurvivesRoundTrip) {
++  WorkspaceModel model;
++  ASSERT_TRUE(model.Create("work", "work-container", "Work"));
++  ASSERT_TRUE(model.BeginDeletion("work"));
++  ASSERT_TRUE(model.ConfirmTabsClosed("work"));
++  ASSERT_TRUE(model.CompleteStorageDeletion("work", true));
++  ASSERT_TRUE(SaveWorkspacePrefs(prefs_, model.snapshot()));
++  const auto loaded = LoadWorkspacePrefs(prefs_);
++  ASSERT_TRUE(loaded);
++  WorkspaceModel restored;
++  ASSERT_TRUE(restored.Restore(*loaded));
++  EXPECT_FALSE(restored.ResolveContainer());
++  EXPECT_FALSE(restored.Create("work", "fresh-container", "Work"));
++}
++
++}  // namespace
++}  // namespace frankenbrowser
+diff --git a/test/BUILD.gn b/test/BUILD.gn
+index 41147fc44..22c6fab63 100644
+--- a/test/BUILD.gn
++++ b/test/BUILD.gn
+@@ -724,6 +724,7 @@ test("brave_unit_tests") {
+   if (enable_containers) {
+     deps += [
+       "//brave/browser/containers:unit_tests",
++      "//brave/components/frankenbrowser/workspaces:unit_tests",
+       "//brave/browser/ui/containers:unit_tests",
+ 
+       # For brave_bookmark_context_menu_controller_unittest.cc
+-- 
+2.56.0
+
