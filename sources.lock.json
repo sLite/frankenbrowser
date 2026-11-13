@@ -36,7 +36,7 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "90e0aeeeee63c1bc608f74dd356e02f6576e0ea5",
+    "revision": "8be54a1f70543d89b692ebc67763c45c1462e694",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
@@ -49,7 +49,8 @@
       "patches/0009-Hide-redundant-container-icons-on-workspace-tabs.patch",
       "patches/0010-Add-bottom-workspace-switcher-saved-ordering-and-num.patch",
       "patches/0011-Fix-keyless-extension-downloads-and-allow-profile-ow.patch",
-      "patches/0012-Launch-installed-Frankenbrowser-natively-with-isolat.patch"
+      "patches/0012-Launch-installed-Frankenbrowser-natively-with-isolat.patch",
+      "patches/0013-Keep-RPM-alternatives-links-distinct-from-channel-l.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }

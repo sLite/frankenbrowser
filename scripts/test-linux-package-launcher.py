@@ -88,8 +88,9 @@ class PackageLauncherTest(unittest.TestCase):
         for channel in ['stable', 'dev']:
             with self.subTest(channel=channel):
                 config = self.config(channel)
-                name = 'frankenbrowser' + ('' if channel == 'stable' else '-dev')
+                name = 'frankenbrowser-' + channel
                 self.assertEqual(config.usr_bin_symlink_name, name)
+                self.assertNotEqual(config.package_orig, name)
                 self.assertEqual(config.desktop_exec, '/usr/bin/' + name)
                 link = next(a for a in config.get_desktop_integration_artifacts()
                             if str(a.dst) == 'usr/bin/' + name)

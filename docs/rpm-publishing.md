@@ -78,8 +78,11 @@ The maintainer contact uses a reserved `.invalid` placeholder until a project
 contact is chosen; it does not direct Frankenbrowser package support to Brave.
 
 The installed application does not use `scripts/run-frankenbrowser.py`.
-Its menu entry runs `/usr/bin/frankenbrowser`, which links to
-`/opt/frankenbrowser/frankenbrowser-wrapper`. That Bash wrapper enables isolated
+Its menu entry runs `/usr/bin/frankenbrowser-stable`, which links to
+`/opt/frankenbrowser/frankenbrowser-wrapper`. RPM registers `/usr/bin/frankenbrowser`
+through the system alternatives mechanism to the channel launcher. These two
+command paths must differ so alternatives cannot create a link to itself.
+That Bash wrapper enables isolated
 workspaces and starts the native `/opt/frankenbrowser/frankenbrowser` executable.
 The wrapper has a separate filename so package staging cannot overwrite the ELF
 binary. Non-stable channels use matching suffixed commands and install paths.

@@ -1,0 +1,24 @@
+From 8be54a1f70543d89b692ebc67763c45c1462e694 Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Fri, 13 Nov 2026 23:02:21 +0100
+Subject: [PATCH] Keep RPM alternatives links distinct from channel launchers
+
+---
+ chromium_src/chrome/installer/linux/common/installer.py | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/chromium_src/chrome/installer/linux/common/installer.py b/chromium_src/chrome/installer/linux/common/installer.py
+index 51cb5eb8d..27175c70b 100644
+--- a/chromium_src/chrome/installer/linux/common/installer.py
++++ b/chromium_src/chrome/installer/linux/common/installer.py
+@@ -33,7 +33,6 @@ def _load_branding_and_version(
+     data = original_method(output_dir, branding, channel)
+ 
+     data["package_and_channel"] = data["info_vars"]["PACKAGE"]
+-    data["usr_bin_symlink_name"] = data["info_vars"]["PACKAGE"]
+ 
+     version = (
+         f"{data['version_vars']['MINOR']}."
+-- 
+2.56.0
+
