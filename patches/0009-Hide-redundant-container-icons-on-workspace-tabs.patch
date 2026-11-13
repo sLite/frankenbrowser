@@ -1,0 +1,52 @@
+From 65911bbf2d10afb276d3324e7bbcd32975f19b30 Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Fri, 13 Nov 2026 21:37:37 +0100
+Subject: [PATCH] Hide redundant container icons on workspace tabs
+
+---
+ browser/ui/views/tabs/brave_tab.cc | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/browser/ui/views/tabs/brave_tab.cc b/browser/ui/views/tabs/brave_tab.cc
+index f1fdc33fb..f79d2fc74 100644
+--- a/browser/ui/views/tabs/brave_tab.cc
++++ b/browser/ui/views/tabs/brave_tab.cc
+@@ -19,6 +19,7 @@
+ #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_container_view.h"
+ #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h"
+ #include "brave/browser/ui/views/tabs/accent_color/brave_tab_accent_color_palette.h"
++#include "brave/components/frankenbrowser/workspaces/features.h"
+ #include "brave/components/tabs/public/tree_tab_node.h"
+ #include "brave/grit/brave_generated_resources.h"
+ #include "cc/paint/paint_flags.h"
+@@ -556,6 +557,7 @@ void BraveTab::LayoutSmallTabAccentIcon() {
+   }
+ 
+   const bool show_small_accent =
++      !base::FeatureList::IsEnabled(frankenbrowser::kIsolatedWorkspaces) &&
+       ShouldPaintTabAccent() && !ShouldShowLargeAccentIcon();
+ 
+ #if BUILDFLAG(ENABLE_CONTAINERS)
+@@ -666,7 +668,8 @@ void BraveTab::MaybeAdjustLeftForPinnedTab(gfx::Rect* bounds,
+ }
+ 
+ bool BraveTab::ShouldShowLargeAccentIcon() const {
+-  if (!ShouldPaintTabAccent()) {
++  if (base::FeatureList::IsEnabled(frankenbrowser::kIsolatedWorkspaces) ||
++      !ShouldPaintTabAccent()) {
+     return false;
+   }
+ 
+@@ -805,6 +808,9 @@ std::optional<TabAccentColors> BraveTab::GetTabAccentColors() const {
+ }
+ 
+ ui::ImageModel BraveTab::GetTabAccentIcon() const {
++  if (base::FeatureList::IsEnabled(frankenbrowser::kIsolatedWorkspaces)) {
++    return {};
++  }
+   return controller_->GetTabAccentIcon(this);
+ }
+ 
+-- 
+2.56.0
+

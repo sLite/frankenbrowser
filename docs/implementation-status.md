@@ -19,6 +19,8 @@ development testing; release packaging and the broader Zen interface remain ahea
 - The existing native workspace button opens live workspace controls, including
   create, switch, rename and delete. Creation switches to the new workspace.
   Independent container pickers are hidden when isolated workspaces are enabled.
+- Workspace tabs omit the redundant container icon and its reserved space,
+  including pinned and vertical tabs. The address bar retains its workspace badge.
 - Native tab layout and visibility, keyboard traversal, MRU cycling, open-tab
   search and omnibox open-tab results project the active workspace. Switching
   preserves live WebContents and remembers the selected tab per window/workspace.
