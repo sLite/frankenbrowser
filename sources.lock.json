@@ -36,7 +36,7 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "2589163126527dede798459581d165ea25ed614a",
+    "revision": "dc4d2b78c363c9e40a2af16380f510508c781024",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
@@ -53,7 +53,8 @@
       "patches/0013-Keep-RPM-alternatives-links-distinct-from-channel-l.patch",
       "patches/0014-Select-packaged-profile-directories-independently-o.patch",
       "patches/0015-Register-single-word-package-icons-and-track-insta.patch",
-      "patches/0016-Add-workspace-local-Essentials-backed-by-native-tabs.patch"
+      "patches/0016-Add-workspace-local-Essentials-backed-by-native-tabs.patch",
+      "patches/0017-Remove-redundant-workspace-menu-and-widen-management-popup.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }

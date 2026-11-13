@@ -139,8 +139,8 @@ the native executable with workspaces enabled. See [RPM packaging](rpm-publishin
 
 With vertical tabs enabled, workspace buttons sit at the bottom of the tab bar.
 The highlighted button is the current workspace. Click another button to switch;
-scroll the row horizontally if it overflows. In a collapsed tab bar, use the
-bottom workspace menu.
+scroll the row horizontally if it overflows. Use the top toolbar's workspace
+button for workspace management, including when the tab bar is collapsed.
 
 Press Ctrl+1 through Ctrl+9 to select the first through ninth ready workspace.
 These shortcuts replace numbered tab selection while isolated workspaces are

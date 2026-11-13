@@ -30,9 +30,10 @@ The broader Zen interface remains ahead.
   restore. Version 1 workspace preferences migrate with their identities intact
   and a saved pre-upgrade snapshot. See [Essentials](essentials.md).
 - The vertical tab bar has a fixed bottom workspace switcher with named,
-  numbered buttons and an active highlight. Its menu opens workspace management;
-  collapsed bars retain that menu. Overflow scrolls horizontally, and the active
-  workspace is brought into view automatically.
+  numbered buttons and an active highlight. Workspace management uses the top
+  toolbar button, including with collapsed tabs; its popup is 526 pixels wide.
+  Overflow scrolls horizontally, and the active workspace is brought into view
+  automatically.
 - Ctrl+1 through Ctrl+9 selects the corresponding workspace in the saved order,
   replacing numbered tab selection when isolated workspaces are enabled.
   Workspace row menus offer Move earlier / Move later; reordering preserves
