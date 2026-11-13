@@ -14,6 +14,7 @@ requires a browser-interface port, with selective reuse of Zen code and assets.
 - [Implementation status](docs/implementation-status.md): code, tests and next integration steps.
 - [Implementation plan](docs/implementation-plan.md): architecture, feature mapping, milestones, acceptance criteria.
 - [Source and build notes](docs/source-checkouts.md): revisions, prerequisites, next build steps.
+- [Weekly Brave upgrades](docs/upstream-upgrades.md): release selection, candidate builds, validation, promotion and rollback.
 - [Source lock](sources.lock.json): exact revisions inspected.
 
 ## Product rule
