@@ -123,5 +123,8 @@ implementation:
   are later milestones.
 - Full visual/accessibility review and performance measurement remain pending.
 
-The development launcher uses a separate profile under `profiles/`. The feature
-is disabled by default in ordinary upstream Brave launches.
+The launcher enables the feature and normally uses
+`${XDG_CONFIG_HOME:-~/.config}/frankenbrowser`. `--user-data-dir` selects a custom
+directory; `--profile` retains separate test directories under `profiles/`.
+Existing profiles are not migrated automatically. The feature is disabled by
+default in ordinary upstream Brave launches.

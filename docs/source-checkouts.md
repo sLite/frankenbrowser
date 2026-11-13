@@ -73,10 +73,24 @@ Once the browser has linked successfully:
 ```sh
 python3 scripts/run-frankenbrowser.py
 python3 scripts/run-frankenbrowser.py --profile workspaces-test
+python3 scripts/run-frankenbrowser.py --user-data-dir /path/to/frankenbrowser-data
+python3 scripts/run-frankenbrowser.py --print-user-data-dir
 ```
 
-The launcher enables `FrankenbrowserWorkspaces` and uses only the named directory
-under `profiles/`. Additional browser arguments follow `--`. The initial workspace
+The launcher enables `FrankenbrowserWorkspaces`. Its normal user data directory is
+`$XDG_CONFIG_HOME/frankenbrowser`, or `~/.config/frankenbrowser` when that variable
+is unset or not absolute. The stable RPM has the same default. This directory is
+separate from upstream Brave; a default development binary launched directly can
+have a channel suffix, while the launcher explicitly selects the normal directory.
+Chromium keeps its cache under the corresponding XDG cache directory when the
+profile lives under the XDG configuration directory.
+
+Use `--user-data-dir` before `--` to choose another data directory. Use `--profile`
+for a named test directory under this checkout's `profiles/`, preserving the old
+test locations. These options cannot be combined. `--print-user-data-dir` reports
+the selected location without creating it or opening the browser.
+
+Additional browser arguments follow `--`. The initial workspace
 is Home. Open the native workspace button to create Work, switch, rename or delete.
 The executable is named `frankenbrowser`; the interface still carries upstream
 Brave branding at this stage.
@@ -118,7 +132,8 @@ keep the workspace's tabs and login identity. Relaunch with the same profile to
 verify that the order persists.
 
 This profile lives at `profiles/workspaces-test/`, separate from installed Brave
-and Zen profiles. The default launcher profile is `profiles/prototype/`. Tab
+and Zen profiles. Normal launches now use `~/.config/frankenbrowser` by default;
+existing checkout profiles are not moved automatically. Tab
 restoration also follows the browser's normal startup setting; choose Continue
 where you left off if you want every open tab restored on launch. History,
 bookmarks, saved passwords and extensions currently belong to the shared profile.
@@ -129,6 +144,24 @@ Google's public service, with normal CRX signatures and installation permission
 checks. This avoids the authentication error from Brave's private extension
 proxy. Extension popups use profile-owned storage and can load in every workspace;
 an installed extension and its own login are shared across workspaces.
+
+To retain the workspaces, extensions and logins from the existing test profile
+when moving to the normal data directory, quit Frankenbrowser completely first.
+Copy the entire user data directory, including `Local State` and `Default`, into
+a new destination. Never copy a running profile or merge two existing profiles.
+For the default location, from this checkout, when the destination does not exist:
+
+```sh
+mkdir -p ~/.config
+test ! -e ~/.config/frankenbrowser &&
+  cp -aT --no-clobber profiles/workspaces-test ~/.config/frankenbrowser
+python3 scripts/run-frankenbrowser.py
+```
+
+The original `profiles/workspaces-test/` remains intact. With a custom
+`XDG_CONFIG_HOME`, substitute its `frankenbrowser` directory above. Continue
+using `--profile workspaces-test` to open the original copy explicitly. Do not
+point Frankenbrowser at upstream Brave's live user data directory.
 
 ## Smaller checks
 

@@ -71,8 +71,11 @@ python3 scripts/test-browser-workspaces.py
 python3 scripts/run-frankenbrowser.py
 ```
 
-The development launcher enables isolated workspaces and uses its own profile
-under `profiles/`. The native workspace button creates, switches, renames and
+The launcher enables isolated workspaces and stores normal browser data in
+`~/.config/frankenbrowser` (or `$XDG_CONFIG_HOME/frankenbrowser`). Use
+`--user-data-dir /path/to/data` for another location, or `--profile test-name`
+for a separate test profile under this checkout's `profiles/` directory.
+The native workspace button creates, switches, renames and
 deletes workspaces. Vertical tabs have a workspace switcher at the bottom;
 Ctrl+1–9 follows the saved workspace order. Use each workspace's three-dot menu
 to move it earlier or later. This prototype retains Brave's branding and UI foundation;
