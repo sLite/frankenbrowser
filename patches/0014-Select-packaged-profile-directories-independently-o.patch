@@ -1,0 +1,126 @@
+From 83c19efb229d8939b46a93eabc8347e6fa642eda Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Fri, 13 Nov 2026 23:37:31 +0100
+Subject: [PATCH] Select packaged profile directories independently of official
+ build mode
+
+---
+ browser/frankenbrowser/BUILD.gn               |  1 +
+ .../frankenbrowser/workspace_browsertest.cc   | 31 +++++++++++++++++++
+ .../chrome/common/chrome_paths_linux.cc       | 13 ++++++++
+ 3 files changed, 45 insertions(+)
+
+diff --git a/browser/frankenbrowser/BUILD.gn b/browser/frankenbrowser/BUILD.gn
+index c299d3b54..fcd7f6a60 100644
+--- a/browser/frankenbrowser/BUILD.gn
++++ b/browser/frankenbrowser/BUILD.gn
+@@ -50,6 +50,7 @@ source_set("browser_tests") {
+     "//brave/browser/ui/views/frame",
+     "//brave/browser/ui/views/frame/vertical_tabs",
+     "//brave/browser/ui/views/workspaces",
++    "//brave/components/brave_origin/buildflags",
+     "//brave/components/constants",
+     "//brave/components/containers/content/browser",
+     "//brave/components/containers/core/common",
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+index 92bee5805..332e1e21a 100644
+--- a/browser/frankenbrowser/workspace_browsertest.cc
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -8,6 +8,8 @@
+ #include <string_view>
+ 
+ #include "base/command_line.h"
++#include "base/files/file_path.h"
++#include "base/scoped_environment_variable_override.h"
+ #include "base/test/run_until.h"
+ #include "base/test/scoped_feature_list.h"
+ #include "base/test/test_future.h"
+@@ -19,11 +21,13 @@
+ #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_container_view.h"
+ #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h"
+ #include "brave/browser/ui/views/workspaces/workspace_switcher_view.h"
++#include "brave/components/brave_origin/buildflags/buildflags.h"
+ #include "brave/components/constants/brave_services_key.h"
+ #include "brave/components/containers/content/browser/storage_partition_utils.h"
+ #include "brave/components/containers/core/common/features.h"
+ #include "brave/components/frankenbrowser/workspaces/workspace_service.h"
+ #include "brave/components/local_ai/buildflags/buildflags.h"
++#include "build/build_config.h"
+ #include "chrome/browser/autocomplete/tab_matcher_desktop.h"
+ #include "chrome/browser/extensions/chrome_test_extension_loader.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -34,6 +38,7 @@
+ #include "chrome/browser/ui/views/tabs/tab.h"
+ #include "chrome/browser/ui/views/tabs/tab_strip.h"
+ #include "chrome/common/chrome_isolated_world_ids.h"
++#include "chrome/common/chrome_paths_internal.h"
+ #include "chrome/test/base/in_process_browser_test.h"
+ #include "chrome/test/base/ui_test_utils.h"
+ #include "components/prefs/pref_service.h"
+@@ -123,6 +128,32 @@ class WorkspaceBrowserTest : public InProcessBrowserTest {
+   base::test::ScopedFeatureList features_;
+ };
+ 
++#if BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       PackageChannelsUseIndependentDefaultDataDirectories) {
++  const auto config_dir =
++      browser()->GetProfile()->GetPath().DirName().Append("package-config");
++  base::ScopedEnvironmentVariableOverride config_home("XDG_CONFIG_HOME",
++                                                      config_dir.value());
++  const struct {
++    const char* channel;
++    const char* directory;
++  } cases[] = {{"stable", "frankenbrowser"},
++               {"beta", "frankenbrowser-Beta"},
++               {"dev", "frankenbrowser-Dev"},
++               {"unstable", "frankenbrowser-Dev"},
++               {"nightly", "frankenbrowser-Nightly"}};
++  for (const auto& test : cases) {
++    SCOPED_TRACE(test.channel);
++    base::ScopedEnvironmentVariableOverride channel("CHROME_VERSION_EXTRA",
++                                                    test.channel);
++    base::FilePath result;
++    ASSERT_TRUE(chrome::GetDefaultUserDataDirectory(&result));
++    EXPECT_EQ(result, config_dir.Append(test.directory));
++  }
++}
++#endif
++
+ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+                        NewTabsUseActiveIdentityAutomatically) {
+   ASSERT_TRUE(service());
+diff --git a/chromium_src/chrome/common/chrome_paths_linux.cc b/chromium_src/chrome/common/chrome_paths_linux.cc
+index 546e7bc14..3436c0332 100644
+--- a/chromium_src/chrome/common/chrome_paths_linux.cc
++++ b/chromium_src/chrome/common/chrome_paths_linux.cc
+@@ -3,6 +3,8 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+  * You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++#include <string>
++
+ #include "base/environment.h"
+ #include "base/files/file_path.h"
+ #include "base/nix/xdg_util.h"
+@@ -24,6 +26,17 @@ bool BraveGetDefaultUserDataDirectory(base::FilePath* result) {
+ #if BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
+   *result = config_dir.Append("BraveSoftware/Brave-Origin" + data_dir_suffix);
+ #else
++  // Packaged channels select their profile even in non-official builds.
++  const auto package_channel = env->GetVar("CHROME_VERSION_EXTRA");
++  if (package_channel == "stable") {
++    data_dir_suffix.clear();
++  } else if (package_channel == "beta") {
++    data_dir_suffix = "-Beta";
++  } else if (package_channel == "dev" || package_channel == "unstable") {
++    data_dir_suffix = "-Dev";
++  } else if (package_channel == "nightly") {
++    data_dir_suffix = "-Nightly";
++  }
+   *result = config_dir.Append("frankenbrowser" + data_dir_suffix);
+ #endif
+   return true;
+-- 
+2.56.0
+

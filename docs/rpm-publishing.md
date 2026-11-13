@@ -74,6 +74,8 @@ The Linux package identity is `frankenbrowser`, its executable is
 `${XDG_CONFIG_HOME:-~/.config}/frankenbrowser`, with channel suffixes when
 applicable. It has separate desktop/policy paths and does not depend on
 `brave-keyring`. Most browser interface branding is still inherited from Brave.
+Stable RPMs use `frankenbrowser` for both `Static` and `Release` builds; other
+packaged channels select their corresponding profile suffix through the launcher.
 The maintainer contact uses a reserved `.invalid` placeholder until a project
 contact is chosen; it does not direct Frankenbrowser package support to Brave.
 
