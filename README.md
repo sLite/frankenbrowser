@@ -73,6 +73,8 @@ python3 scripts/run-frankenbrowser.py
 
 The development launcher enables isolated workspaces and uses its own profile
 under `profiles/`. The native workspace button creates, switches, renames and
-deletes workspaces. This prototype retains Brave's branding and UI foundation;
+deletes workspaces. Vertical tabs have a workspace switcher at the bottom;
+Ctrl+1–9 follows the saved workspace order. Use each workspace's three-dot menu
+to move it earlier or later. This prototype retains Brave's branding and UI foundation;
 the broader Zen interface port remains ahead. See the build notes for details
 and the implementation status for current limitations.

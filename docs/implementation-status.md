@@ -21,6 +21,15 @@ development testing; release packaging and the broader Zen interface remain ahea
   Independent container pickers are hidden when isolated workspaces are enabled.
 - Workspace tabs omit the redundant container icon and its reserved space,
   including pinned and vertical tabs. The address bar retains its workspace badge.
+- The vertical tab bar has a fixed bottom workspace switcher with named,
+  numbered buttons and an active highlight. Its menu opens workspace management;
+  collapsed bars retain that menu. Overflow scrolls horizontally, and the active
+  workspace is brought into view automatically.
+- Ctrl+1 through Ctrl+9 selects the corresponding workspace in the saved order,
+  replacing numbered tab selection when isolated workspaces are enabled.
+  Workspace row menus offer Move earlier / Move later; reordering preserves
+  container identities, live tabs and selection. Missing positions do nothing;
+  deleted and pending-deletion workspaces never consume a numbered position.
 - Native tab layout and visibility, keyboard traversal, MRU cycling, open-tab
   search and omnibox open-tab results project the active workspace. Switching
   preserves live WebContents and remembers the selected tab per window/workspace.
@@ -45,26 +54,31 @@ The branch is `frankenbrowser`; the root repository retains exported commits in
 
 Passed:
 
-- 12 production policy scenarios, compiled with warnings as errors, using both
+- 13 production policy scenarios, compiled with warnings as errors, using both
   GCC and Clang with AddressSanitizer/UndefinedBehaviorSanitizer.
-- 11 real Chromium preference/service tests, covering persistent identity,
+- 12 real Chromium preference/service tests, covering persistent identity,
   deletion ordering, cancellation, cleanup retries, corruption and startup
-  recovery of an interrupted deletion.
+  recovery of an interrupted deletion, reorder persistence and mutation blocking.
 - Direct compilation with Brave's pinned Chromium compiler/flags of the browser
   controller, navigation adapters, native views, layout and tab-model overrides,
   search integrations and focused browser tests.
 - The custom Chromium patches apply cleanly to the pinned Chromium source.
 - 67 container tests, including registry-backed identities, retaining idle
   workspace storage and hiding independent container controls.
-- 11 focused native browser checks (including the PRE_/restart pair) for
+- 13 focused native browser checks (including the PRE_/restart pair) for
   automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.
   A PRE_/restart pair checks that the active workspace and both login identities
   survive a browser restart; semantic search has a switch-during-query test.
+  Native accelerator dispatch checks numbered workspace selection, absent
+  positions and the ninth workspace with ten available. Footer checks cover
+  visible button bounds, clicking, active styling, saved ordering and the tab
+  viewport reserved above it. The restart pair also verifies saved order.
 - Complete component browser/test linking and a native desktop launch using the
   development launcher and a separate profile. The expected local test page
   loaded with the browser sandbox enabled.
+- Native desktop preview of the bottom switcher in an expanded vertical tab bar.
 
 Initial runtime validation exposed and fixed late workspace-factory registration,
 missing blank-tab partitions and loss of the partition during WebUI restoration.

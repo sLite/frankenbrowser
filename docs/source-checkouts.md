@@ -101,6 +101,22 @@ python3 scripts/run-frankenbrowser.py --profile workspaces-test
    storage should be erased. Creating another Work should start with fresh site
    storage, even though the name is the same.
 
+With vertical tabs enabled, workspace buttons sit at the bottom of the tab bar.
+The highlighted button is the current workspace. Click another button to switch;
+scroll the row horizontally if it overflows. In a collapsed tab bar, use the
+bottom workspace menu.
+
+Press Ctrl+1 through Ctrl+9 to select the first through ninth ready workspace.
+These shortcuts replace numbered tab selection while isolated workspaces are
+enabled. If that workspace position does not exist, nothing changes. Ctrl+9
+selects the ninth workspace, even when there are more than nine.
+
+To reorder, open the workspace menu (including the bottom menu button), open a
+workspace row's three-dot menu, and choose Move earlier or Move later. The menu,
+bottom switcher and shortcuts all use that saved order. Reordering and renaming
+keep the workspace's tabs and login identity. Relaunch with the same profile to
+verify that the order persists.
+
 This profile lives at `profiles/workspaces-test/`, separate from installed Brave
 and Zen profiles. The default launcher profile is `profiles/prototype/`. Tab
 restoration also follows the browser's normal startup setting; choose Continue

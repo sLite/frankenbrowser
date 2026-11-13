@@ -36,7 +36,7 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "65911bbf2d10afb276d3324e7bbcd32975f19b30",
+    "revision": "c8fd41ba4c535487a78434b31da4b84396e15621",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
@@ -46,7 +46,8 @@
       "patches/0006-Name-the-Linux-executable-frankenbrowser-and-align-r.patch",
       "patches/0007-Give-Frankenbrowser-RPMs-an-independent-package-iden.patch",
       "patches/0008-Fix-startup-registration-blank-tab-isolation-and-res.patch",
-      "patches/0009-Hide-redundant-container-icons-on-workspace-tabs.patch"
+      "patches/0009-Hide-redundant-container-icons-on-workspace-tabs.patch",
+      "patches/0010-Add-bottom-workspace-switcher-saved-ordering-and-num.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }
