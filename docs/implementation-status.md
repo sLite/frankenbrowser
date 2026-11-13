@@ -43,6 +43,15 @@ development testing; release packaging and the broader Zen interface remain ahea
   cleanup failure remains retryable. Startup resumes interrupted deletion.
 - Workspace-owned idle containers survive Brave's orphan cleanup. Deleted IDs
   remain tombstones so stale session state cannot revive their identity.
+- Builds without Brave service credentials use Chromium's public Chrome Web Store
+  endpoint for extension installation and updates. Brave's private extension
+  proxy requires authentication and otherwise returns HTTP 403. Browser component
+  update configuration is separate. Standard extension signature and permission
+  checks remain enabled.
+- Profile-owned extension UI pages and popups can load without a workspace
+  container, as browser settings already do. Website navigations still require
+  a ready workspace identity; extensions and their own settings remain shared
+  across the browser profile.
 
 Production code lives in `brave/src/brave/components/frankenbrowser/workspaces/`
 and `brave/src/brave/browser/frankenbrowser/`, with integration changes to Brave's
@@ -65,7 +74,7 @@ Passed:
 - The custom Chromium patches apply cleanly to the pinned Chromium source.
 - 67 container tests, including registry-backed identities, retaining idle
   workspace storage and hiding independent container controls.
-- 13 focused native browser checks (including the PRE_/restart pair) for
+- 15 focused native browser checks (including the PRE_/restart pair) for
   automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.
@@ -75,10 +84,16 @@ Passed:
   positions and the ninth workspace with ten available. Footer checks cover
   visible button bounds, clicking, active styling, saved ordering and the tab
   viewport reserved above it. The restart pair also verifies saved order.
+  Extension checks cover the public update endpoint in a build without Brave
+  service credentials and a real installed test extension's native popup.
 - Complete component browser/test linking and a native desktop launch using the
   development launcher and a separate profile. The expected local test page
   loaded with the browser sandbox enabled.
 - Native desktop preview of the bottom switcher in an expanded vertical tab bar.
+- Live installation of Bitwarden 2026.10.2 through the normal Chrome Web Store
+  permission prompt in a separate test profile, followed by its native popup
+  loading successfully. Its update request redirected to Google's download
+  service and returned HTTP 200; no vault account was used.
 
 Initial runtime validation exposed and fixed late workspace-factory registration,
 missing blank-tab partitions and loss of the partition during WebUI restoration.

@@ -1,0 +1,231 @@
+From f6359139da25f90eb713ea96699292c202fde352 Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Fri, 13 Nov 2026 22:22:30 +0100
+Subject: [PATCH] Fix keyless extension downloads and allow profile-owned
+ extension popups
+
+---
+ .../extensions/extension_urls_browsertest.cc  |  6 ++-
+ browser/frankenbrowser/BUILD.gn               |  8 ++++
+ .../frankenbrowser/workspace_browsertest.cc   | 47 +++++++++++++++++++
+ .../workspace_navigation_throttle.cc          |  8 ++--
+ common/extensions/brave_extensions_client.cc  | 10 +++-
+ 5 files changed, 73 insertions(+), 6 deletions(-)
+
+diff --git a/browser/extensions/extension_urls_browsertest.cc b/browser/extensions/extension_urls_browsertest.cc
+index c18011519..7169d5ec3 100644
+--- a/browser/extensions/extension_urls_browsertest.cc
++++ b/browser/extensions/extension_urls_browsertest.cc
+@@ -5,7 +5,10 @@
+ 
+ #include "extensions/common/extension_urls.h"
+ 
++#include <string_view>
++
+ #include "base/command_line.h"
++#include "brave/components/constants/brave_services_key.h"
+ #include "brave/components/update_client/buildflags.h"
+ #include "chrome/test/base/chrome_test_utils.h"
+ #include "chrome/test/base/platform_browser_test.h"
+@@ -21,5 +24,6 @@ IN_PROC_BROWSER_TEST_F(ExtensionUrlsBrowserTest, IsWebstoreUpdateUrl) {
+   url = GURL(BUILDFLAG(UPDATER_PROD_ENDPOINT));
+   EXPECT_TRUE(base::CommandLine::ForCurrentProcess()->HasSwitch(
+       switches::kComponentUpdater));
+-  EXPECT_TRUE(extension_urls::IsWebstoreUpdateUrl(url));
++  EXPECT_EQ(!std::string_view(BUILDFLAG(BRAVE_SERVICES_KEY)).empty(),
++            extension_urls::IsWebstoreUpdateUrl(url));
+ }
+diff --git a/browser/frankenbrowser/BUILD.gn b/browser/frankenbrowser/BUILD.gn
+index 547aa8977..c299d3b54 100644
+--- a/browser/frankenbrowser/BUILD.gn
++++ b/browser/frankenbrowser/BUILD.gn
+@@ -35,6 +35,7 @@ source_set("workspaces") {
+     "//components/sessions",
+     "//components/tabs:public",
+     "//content/public/browser",
++    "//extensions/common",
+   ]
+ }
+ 
+@@ -49,11 +50,15 @@ source_set("browser_tests") {
+     "//brave/browser/ui/views/frame",
+     "//brave/browser/ui/views/frame/vertical_tabs",
+     "//brave/browser/ui/views/workspaces",
++    "//brave/components/constants",
+     "//brave/components/containers/content/browser",
+     "//brave/components/containers/core/common",
+     "//brave/components/local_ai/buildflags",
+     "//chrome/browser/autocomplete",
++    "//chrome/browser/extensions:test_support",
+     "//chrome/browser/ui:browser_window_header",
++    "//chrome/browser/ui:test_support",
++    "//chrome/browser/ui/extensions:test_support",
+     "//chrome/browser/ui/tabs:tab_strip",
+     "//chrome/browser/ui/views/frame",
+     "//chrome/browser/ui/views/frame:browser_view_header",
+@@ -64,6 +69,9 @@ source_set("browser_tests") {
+     "//components/prefs",
+     "//components/tabs:public",
+     "//content/test:test_support",
++    "//extensions:test_support",
++    "//extensions/browser:test_support",
++    "//extensions/common",
+     "//net:test_support",
+     "//services/network/public/mojom",
+     "//ui/base",
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+index f1ec45e47..92bee5805 100644
+--- a/browser/frankenbrowser/workspace_browsertest.cc
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -5,6 +5,7 @@
+ 
+ #include <algorithm>
+ #include <string>
++#include <string_view>
+ 
+ #include "base/command_line.h"
+ #include "base/test/run_until.h"
+@@ -18,13 +19,16 @@
+ #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_container_view.h"
+ #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h"
+ #include "brave/browser/ui/views/workspaces/workspace_switcher_view.h"
++#include "brave/components/constants/brave_services_key.h"
+ #include "brave/components/containers/content/browser/storage_partition_utils.h"
+ #include "brave/components/containers/core/common/features.h"
+ #include "brave/components/frankenbrowser/workspaces/workspace_service.h"
+ #include "brave/components/local_ai/buildflags/buildflags.h"
+ #include "chrome/browser/autocomplete/tab_matcher_desktop.h"
++#include "chrome/browser/extensions/chrome_test_extension_loader.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/browser_window.h"
++#include "chrome/browser/ui/extensions/extension_action_test_helper.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/tabs/tab.h"
+@@ -39,6 +43,10 @@
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/test/browser_test.h"
+ #include "content/public/test/browser_test_utils.h"
++#include "extensions/browser/extension_host.h"
++#include "extensions/browser/extension_host_test_helper.h"
++#include "extensions/common/extension_urls.h"
++#include "extensions/test/test_extension_dir.h"
+ #include "net/test/embedded_test_server/embedded_test_server.h"
+ #include "services/network/public/mojom/cookie_manager.mojom.h"
+ #include "ui/base/accelerators/accelerator.h"
+@@ -135,6 +143,45 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+   EXPECT_EQ(Eval(work_contents, "document.cookie"), "identity=work");
+ }
+ 
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       KeylessBuildUsesPublicExtensionDownloads) {
++  if (!std::string_view(BUILDFLAG(BRAVE_SERVICES_KEY)).empty()) {
++    GTEST_SKIP() << "This build has Brave service credentials";
++  }
++  const auto expected = extension_urls::GetDefaultWebstoreUpdateUrl();
++  EXPECT_EQ(extension_urls::GetWebstoreUpdateUrl(), expected);
++  EXPECT_TRUE(extension_urls::IsWebstoreUpdateUrl(expected));
++}
++
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       ProfileOwnedExtensionPopupLoadsOutsideWorkspaceStorage) {
++  const auto home = service()->model().active()->id;
++  extensions::TestExtensionDir directory;
++  directory.WriteManifest(R"({"name":"Workspace popup test","version":"1.0",
++      "manifest_version":3,"action":{"default_popup":"popup.html"}})");
++  directory.WriteFile(
++      FILE_PATH_LITERAL("popup.html"),
++      "<!doctype html><title>Popup ready</title><p>Extension UI</p>");
++  extensions::ChromeTestExtensionLoader loader(browser()->GetProfile());
++  const auto extension = loader.LoadExtension(directory.UnpackedPath());
++  ASSERT_TRUE(extension);
++  const auto url = extension->GetResourceURL("popup.html");
++  auto actions = ExtensionActionTestHelper::Create(browser());
++  actions->WaitForExtensionsContainerLayout();
++  extensions::ExtensionHostTestHelper loaded(browser()->GetProfile(),
++                                             extension->id());
++  loaded.RestrictToType(extensions::mojom::ViewType::kExtensionPopup);
++  actions->Press(extension->id());
++  auto* host = loaded.WaitForHostCompletedFirstLoad();
++  ASSERT_TRUE(host);
++  auto* popup = host->host_contents();
++  EXPECT_EQ(popup->GetLastCommittedURL(), url);
++  EXPECT_EQ(Eval(popup, "document.body.innerText"), "Extension UI");
++  EXPECT_TRUE(containers::GetContainerIdForWebContents(popup).empty());
++  EXPECT_EQ(service()->model().active()->id, home);
++  EXPECT_TRUE(actions->HidePopup());
++}
++
+ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+                        NumberedAcceleratorsFollowWorkspaceOrder) {
+   const auto home = service()->model().active()->id;
+diff --git a/browser/frankenbrowser/workspace_navigation_throttle.cc b/browser/frankenbrowser/workspace_navigation_throttle.cc
+index 9c1a268ee..930d78dbd 100644
+--- a/browser/frankenbrowser/workspace_navigation_throttle.cc
++++ b/browser/frankenbrowser/workspace_navigation_throttle.cc
+@@ -16,6 +16,7 @@
+ #include "content/public/browser/navigation_throttle_registry.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/common/url_constants.h"
++#include "extensions/common/constants.h"
+ 
+ namespace frankenbrowser {
+ 
+@@ -33,11 +34,12 @@ void WorkspaceNavigationThrottle::MaybeCreateAndAdd(
+ 
+ content::NavigationThrottle::ThrottleCheckResult
+ WorkspaceNavigationThrottle::WillStartRequest() {
+-  // Browser-owned settings, tab search and other WebUI surfaces do not carry
+-  // a website identity. Public and data/blob navigations still require one.
++  // Browser and extension UI use profile-owned storage. Website navigations,
++  // including data/blob URLs, still require a ready workspace identity.
+   const auto& url = navigation_handle()->GetURL();
+   if (url.SchemeIs(content::kChromeUIScheme) ||
+-      url.SchemeIs(content::kChromeUIUntrustedScheme)) {
++      url.SchemeIs(content::kChromeUIUntrustedScheme) ||
++      url.SchemeIs(extensions::kExtensionScheme)) {
+     return PROCEED;
+   }
+   auto* contents = navigation_handle()->GetWebContents();
+diff --git a/common/extensions/brave_extensions_client.cc b/common/extensions/brave_extensions_client.cc
+index ec51f3913..faa64556f 100644
+--- a/common/extensions/brave_extensions_client.cc
++++ b/common/extensions/brave_extensions_client.cc
+@@ -6,12 +6,14 @@
+ #include "brave/common/extensions/brave_extensions_client.h"
+ 
+ #include <string>
++#include <string_view>
+ #include <vector>
+ 
+ #include "base/check_is_test.h"
+ #include "base/command_line.h"
+ #include "base/strings/string_split.h"
+ #include "base/strings/string_util.h"
++#include "brave/components/constants/brave_services_key.h"
+ #include "brave/components/skus/common/skus_utils.h"
+ #include "components/component_updater/component_updater_switches.h"
+ #include "extensions/common/extension_urls.h"
+@@ -49,13 +51,17 @@ BraveExtensionsClient::BraveExtensionsClient() = default;
+ 
+ void BraveExtensionsClient::InitializeWebStoreUrls(
+     base::CommandLine* command_line) {
+-  if (command_line->HasSwitch(switches::kComponentUpdater)) {
++  ChromeExtensionsClient::InitializeWebStoreUrls(command_line);
++  if constexpr (std::string_view(BUILDFLAG(BRAVE_SERVICES_KEY)).empty()) {
++    // Brave's extension proxy requires private service credentials. Keyless
++    // builds use Chromium's public store endpoint and explicit store overrides.
++    webstore_update_url_ = ChromeExtensionsClient::GetWebstoreUpdateURL();
++  } else if (command_line->HasSwitch(switches::kComponentUpdater)) {
+     webstore_update_url_ = GURL(ParseUpdateUrlHost(
+         command_line->GetSwitchValueASCII(switches::kComponentUpdater)));
+   } else {
+     webstore_update_url_ = extension_urls::GetDefaultWebstoreUpdateUrl();
+   }
+-  ChromeExtensionsClient::InitializeWebStoreUrls(command_line);
+ }
+ 
+ bool BraveExtensionsClient::IsScriptableURL(const GURL& url,
+-- 
+2.56.0
+

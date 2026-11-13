@@ -123,6 +123,13 @@ restoration also follows the browser's normal startup setting; choose Continue
 where you left off if you want every open tab restored on launch. History,
 bookmarks, saved passwords and extensions currently belong to the shared profile.
 
+Chrome Web Store extensions can be installed normally. In builds without private
+Brave service credentials, extension downloads and updates go directly to
+Google's public service, with normal CRX signatures and installation permission
+checks. This avoids the authentication error from Brave's private extension
+proxy. Extension popups use profile-owned storage and can load in every workspace;
+an installed extension and its own login are shared across workspaces.
+
 ## Smaller checks
 
 The production policy is testable before any Chromium build:
