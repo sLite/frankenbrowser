@@ -101,6 +101,10 @@ For a first manual check, run this from the project root:
 python3 scripts/run-frankenbrowser.py --profile workspaces-test
 ```
 
+The Python script is a source-checkout helper. An installed RPM instead provides
+the application-menu entry and `frankenbrowser` command; its shell wrapper starts
+the native executable with workspaces enabled. See [RPM packaging](rpm-publishing.md).
+
 1. Hover over the workspace icon at the left of the horizontal tab strip; its
    tooltip says Workspaces. With vertical tabs, use the workspace toolbar button.
 2. In Home, open a few tabs and sign into a site. Create Work from the workspace

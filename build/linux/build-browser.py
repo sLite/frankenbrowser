@@ -43,7 +43,9 @@ def main():
         for feature in ['enable_ai_chat', 'enable_brave_wallet',
                         'enable_brave_rewards', 'enable_brave_news', 'enable_playlist']:
             build += ['--gn', f'{feature}:false']
-    targets = args.target.split(',') if args.target else ['brave']
+    # Brave's CLI expects Ninja-qualified names, without GN's leading //.
+    targets = ([target.removeprefix('//') for target in args.target.split(',')]
+               if args.target else ['brave'])
     if args.verify:
         targets += ['workspace_browser_tests', 'workspace_container_tests',
                     'workspace_service_tests']

@@ -1,0 +1,136 @@
+From 90e0aeeeee63c1bc608f74dd356e02f6576e0ea5 Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Fri, 13 Nov 2026 22:48:22 +0100
+Subject: [PATCH] Launch installed Frankenbrowser natively with isolated
+ workspaces
+
+---
+ .../installer/linux/common/installer.py       | 30 ++++++++++++
+ .../chrome/installer/linux/common/wrapper     | 47 +++++++++++++++++++
+ installer/linux/sources.gni                   |  2 +
+ 3 files changed, 79 insertions(+)
+ create mode 100644 chromium_src/chrome/installer/linux/common/wrapper
+
+diff --git a/chromium_src/chrome/installer/linux/common/installer.py b/chromium_src/chrome/installer/linux/common/installer.py
+index c59def098..51cb5eb8d 100644
+--- a/chromium_src/chrome/installer/linux/common/installer.py
++++ b/chromium_src/chrome/installer/linux/common/installer.py
+@@ -33,6 +33,7 @@ def _load_branding_and_version(
+     data = original_method(output_dir, branding, channel)
+ 
+     data["package_and_channel"] = data["info_vars"]["PACKAGE"]
++    data["usr_bin_symlink_name"] = data["info_vars"]["PACKAGE"]
+ 
+     version = (
+         f"{data['version_vars']['MINOR']}."
+@@ -44,6 +45,35 @@ def _load_branding_and_version(
+     return data
+ 
+ 
++@override_utils.override_method(InstallerConfig)
++def get_desktop_integration_artifacts(self, original_method) -> list[Artifact]:
++    artifacts = original_method(self)
++    wrapper_name = "frankenbrowser-wrapper"
++    original_target = str(
++        pathlib.Path(self.info_vars["INSTALLDIR"]) / self.info_vars["PACKAGE"]
++    )
++    wrapper_target = str(pathlib.Path(self.info_vars["INSTALLDIR"]) / wrapper_name)
++    result = []
++    for artifact in artifacts:
++        # PACKAGE and PROGNAME coincide on stable. Keep the wrapper separate
++        # from the ELF binary, including non-stable compatibility symlinks.
++        if (
++            artifact.artifact_type == ArtifactType.SYMLINK
++            and artifact.dst_base == "install_dir"
++            and str(artifact.dst) == self.info_vars["PROGNAME"]
++        ):
++            continue
++        if str(artifact.src) == "installer/common/wrapper":
++            artifact.dst = wrapper_name
++        if (
++            artifact.artifact_type == ArtifactType.SYMLINK
++            and artifact.symlink_target == original_target
++        ):
++            artifact.symlink_target = wrapper_target
++        result.append(artifact)
++    return result
++
++
+ # This override stages Brave resources
+ @override_utils.override_method(InstallerConfig)
+ def get_resource_artifacts(self, original_method) -> list[Artifact]:
+diff --git a/chromium_src/chrome/installer/linux/common/wrapper b/chromium_src/chrome/installer/linux/common/wrapper
+new file mode 100644
+index 000000000..633cbf0c8
+--- /dev/null
++++ b/chromium_src/chrome/installer/linux/common/wrapper
+@@ -0,0 +1,47 @@
++#!/bin/bash
++# Copyright 2011 The Chromium Authors
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++# This wrapper is the installed menu/command entry point, not the build helper.
++export CHROME_WRAPPER="$(readlink -f -- "$0")"
++frankenbrowser_dir="$(dirname -- "$CHROME_WRAPPER")"
++
++frankenbrowser_xdg_app_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
++mkdir -p "$frankenbrowser_xdg_app_dir"
++[ -f "$frankenbrowser_xdg_app_dir/mimeapps.list" ] ||
++  touch "$frankenbrowser_xdg_app_dir/mimeapps.list"
++
++export CHROME_VERSION_EXTRA="@@channel"
++export GNOME_DISABLE_CRASH_DIALOG=SET_BY_GOOGLE_CHROME
++
++# Merge enabled features so caller-supplied flags do not erase workspaces.
++# Chromium's --disable-features remains available for troubleshooting.
++frankenbrowser_features="FrankenbrowserWorkspaces"
++frankenbrowser_arguments=()
++frankenbrowser_options_ended=false
++for frankenbrowser_argument in "$@"; do
++  if [[ "$frankenbrowser_options_ended" == false &&
++        "$frankenbrowser_argument" == --enable-features=* ]]; then
++    frankenbrowser_extra_features="${frankenbrowser_argument#--enable-features=}"
++    if [[ -n "$frankenbrowser_extra_features" ]]; then
++      frankenbrowser_features+=",$frankenbrowser_extra_features"
++    fi
++  elif [[ "$frankenbrowser_options_ended" == false &&
++          "$frankenbrowser_argument" == --enable-features ]]; then
++    # An empty feature switch must not override the installed defaults.
++    continue
++  else
++    frankenbrowser_arguments+=("$frankenbrowser_argument")
++    if [[ "$frankenbrowser_argument" == -- ]]; then
++      frankenbrowser_options_ended=true
++    fi
++  fi
++done
++
++# Preserve Chromium's standard stream isolation before entering native code.
++exec < /dev/null
++exec > >(exec cat)
++exec 2> >(exec cat >&2)
++exec -a "$0" "$frankenbrowser_dir/@@PROGNAME" \
++  "--enable-features=$frankenbrowser_features" "${frankenbrowser_arguments[@]}"
+diff --git a/installer/linux/sources.gni b/installer/linux/sources.gni
+index 4b0348f0b..8fc6bf015 100644
+--- a/installer/linux/sources.gni
++++ b/installer/linux/sources.gni
+@@ -16,12 +16,14 @@ common_packaging_files_sources = [
+   "//brave/chromium_src/chrome/app/resources/manpage.1.in",
+   "//brave/chromium_src/chrome/installer/linux/common/$_linux_branding_dir/appdata.xml.template",
+   "//brave/chromium_src/chrome/installer/linux/common/$_linux_branding_dir/chromium-browser.info",
++  "//brave/chromium_src/chrome/installer/linux/common/wrapper",
+ ]
+ 
+ common_packaging_files_excluded_sources = [
+   "//chrome/app/resources/manpage.1.in",
+   "common/appdata.xml.template",
+   "common/chromium-browser.info",
++  "common/wrapper",
+ ]
+ 
+ excluded_packaging_files_executables = [
+-- 
+2.56.0
+

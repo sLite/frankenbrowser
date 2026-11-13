@@ -52,6 +52,9 @@ development testing; release packaging and the broader Zen interface remain ahea
   container, as browser settings already do. Website navigations still require
   a ready workspace identity; extensions and their own settings remain shared
   across the browser profile.
+- The RPM's desktop entry and `frankenbrowser` command use a shell launcher that
+  enables workspaces and execs the native binary. Its filename is separate from
+  the executable to prevent installer collisions; no Python launcher is used.
 
 Production code lives in `brave/src/brave/components/frankenbrowser/workspaces/`
 and `brave/src/brave/browser/frankenbrowser/`, with integration changes to Brave's
@@ -94,6 +97,12 @@ Passed:
   permission prompt in a separate test profile, followed by its native popup
   loading successfully. Its update request redirected to Google's download
   service and returned HTTP 200; no vault account was used.
+- Seven package-launcher checks exercise the actual installer configuration for
+  stable/beta/dev/nightly, non-overlapping binary and wrapper paths, command/menu
+  targets, feature merging, custom data paths and process exit codes. The real GN
+  packaging-file staging target also passed. A staged wrapper launched the
+  existing component executable, loaded a test page and initialized a workspace
+  without the Python helper. Full RPM installation validation is still pending.
 
 Initial runtime validation exposed and fixed late workspace-factory registration,
 missing blank-tab partitions and loss of the partition during WebUI restoration.

@@ -77,6 +77,27 @@ applicable. It has separate desktop/policy paths and does not depend on
 The maintainer contact uses a reserved `.invalid` placeholder until a project
 contact is chosen; it does not direct Frankenbrowser package support to Brave.
 
+The installed application does not use `scripts/run-frankenbrowser.py`.
+Its menu entry runs `/usr/bin/frankenbrowser`, which links to
+`/opt/frankenbrowser/frankenbrowser-wrapper`. That Bash wrapper enables isolated
+workspaces and starts the native `/opt/frankenbrowser/frankenbrowser` executable.
+The wrapper has a separate filename so package staging cannot overwrite the ELF
+binary. Non-stable channels use matching suffixed commands and install paths.
+
+After installing a validated RPM, launch from the application menu or run:
+
+```sh
+frankenbrowser
+frankenbrowser --user-data-dir=/path/to/frankenbrowser-data
+```
+
+Normal launches use the separate XDG Frankenbrowser profile. Enabled-feature
+flags are merged with the workspace feature; explicit disable flags and other
+browser arguments are preserved. Python is build tooling, not a runtime launcher
+dependency. `build-rpm.py` checks the real installer layout and rendered wrapper
+with `scripts/test-linux-package-launcher.py` before building. Full RPM install
+and sandboxed startup validation remain required before publishing.
+
 The initial RPM Release is `1`. If a different fork artifact keeps the same
 Brave version, give it a new RPM Release through the pinned packaging pipeline.
 Never delete the previous published package to reuse an identity.

@@ -26,6 +26,8 @@ def main():
     if 'frankenbrowser-build' in active.splitlines():
         raise SystemExit('A browser build is active; wait for it and its validation continuation.')
     core = root / 'brave/src/brave'
+    subprocess.run([sys.executable, str(root / 'scripts/test-linux-package-launcher.py')],
+                   cwd=root, check=True)
     version = json.loads((core / 'package.json').read_text())['version']
     # The bootstrap can leave a development PATCH=0 in the derived version file.
     # Use Brave's own generator so the package and its source lock agree.
