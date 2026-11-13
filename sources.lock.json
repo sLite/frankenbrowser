@@ -24,7 +24,7 @@
     "chromium": {
       "version": "158.0.8127.37",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized; component browser/test build in progress",
+      "status": "source, DEPS and pinned toolchains synchronized; component browser and focused native suites built and passed",
       "revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4"
     },
     "firefox": {
@@ -36,7 +36,7 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "c9713a6a3c2a9f1380460ae9db3ed32113110015",
+    "revision": "2396e3bda513d1c5d96b796c6bb3df2a54cee093",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
@@ -44,7 +44,8 @@
       "patches/0004-Harden-workspace-visibility-deletion-recovery-and-br.patch",
       "patches/0005-Scope-semantic-tab-search-to-workspace-identity-and-.patch",
       "patches/0006-Name-the-Linux-executable-frankenbrowser-and-align-r.patch",
-      "patches/0007-Give-Frankenbrowser-RPMs-an-independent-package-iden.patch"
+      "patches/0007-Give-Frankenbrowser-RPMs-an-independent-package-iden.patch",
+      "patches/0008-Fix-startup-registration-blank-tab-isolation-and-res.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }

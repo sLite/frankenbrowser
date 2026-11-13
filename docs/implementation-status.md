@@ -2,8 +2,9 @@
 
 Frankenbrowser now has a native Brave implementation of isolated workspaces,
 behind the `FrankenbrowserWorkspaces` development feature. This is an experimental
-browser fork; the first complete browser build and native integration tests are
-still being validated. It is not yet a verified runnable release.
+browser fork. The complete Linux component build, focused native integration
+tests and a desktop startup/page-load check passed on 2026-11-13. It is ready for
+development testing; release packaging and the broader Zen interface remain ahead.
 
 ## Implemented
 
@@ -51,25 +52,29 @@ Passed:
   controller, navigation adapters, native views, layout and tab-model overrides,
   search integrations and focused browser tests.
 - The custom Chromium patches apply cleanly to the pinned Chromium source.
-
-Added and awaiting execution in the complete component build:
-
-- Container service tests for registry-backed identities, retaining idle
+- 67 container tests, including registry-backed identities, retaining idle
   workspace storage and hiding independent container controls.
-- Focused native browser tests for automatic Work/Home assignment, cookies,
+- 11 focused native browser checks (including the PRE_/restart pair) for
+  automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.
   A PRE_/restart pair checks that the active workspace and both login identities
   survive a browser restart; semantic search has a switch-during-query test.
+- Complete component browser/test linking and a native desktop launch using the
+  development launcher and a separate profile. The expected local test page
+  loaded with the browser sandbox enabled.
 
-A successful object compilation does not establish runtime behavior. The final
-link, browser tests and visual checks remain necessary before this prototype is
-ready to use. Build/test commands are in [source-checkouts.md](source-checkouts.md).
+Initial runtime validation exposed and fixed late workspace-factory registration,
+missing blank-tab partitions and loss of the partition during WebUI restoration.
+The container suites now use Chromium's component test runner/resources. Allowed
+background openers are tested with popup blocking disabled only in the test
+fixture. Build/test commands and a manual checklist are in
+[source-checkouts.md](source-checkouts.md).
 
 ## Remaining work
 
-The immediate milestone is a runnable, tested Linux workspace prototype. The
-following still need hardening or implementation:
+The Linux workspace prototype is runnable. The following still need hardening or
+implementation:
 
 - Session restore, reopen-closed-tab, extensions, drag/drop, split views and tab
   groups need comprehensive tests across workspace switches and restart. Basic

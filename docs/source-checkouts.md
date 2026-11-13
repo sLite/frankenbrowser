@@ -46,14 +46,15 @@ python3 scripts/test-browser-workspaces.py
 ```
 
 Alternatively, `python3 build/linux/build-browser.py --verify` builds the browser
-and focused suites, then runs those suites automatically. The active first build
-has a continuation waiting to regenerate the final graph and run this verification;
-its combined log is `artifacts/workspace-verification-pipeline.log`.
+and focused suites, then runs those suites automatically. The first complete
+component build and focused suites passed on 2026-11-13; the latest verification
+log is `artifacts/browser-build-verified.log`.
 
 Tests run as the current user in the same Ubuntu image. Native browser tests use
 Xvfb with a separate test profile, a local embedded web server and one test per
-process. The helper does not disable the browser sandbox. JSON launcher summaries
-are written under `artifacts/`.
+process. Podman's init process lets Xvfb's readiness signal reach its wrapper.
+The helper does not disable the browser sandbox. JSON launcher summaries are
+written under `artifacts/tests/frankenbrowser/` for the default build directory.
 
 This component build keeps symbols at level 1 and disables optional AI Chat,
 Wallet, Rewards, News and Playlist features to reduce development build cost.
@@ -79,6 +80,32 @@ under `profiles/`. Additional browser arguments follow `--`. The initial workspa
 is Home. Open the native workspace button to create Work, switch, rename or delete.
 The executable is named `frankenbrowser`; the interface still carries upstream
 Brave branding at this stage.
+
+For a first manual check, run this from the project root:
+
+```sh
+python3 scripts/run-frankenbrowser.py --profile workspaces-test
+```
+
+1. Hover over the workspace icon at the left of the horizontal tab strip; its
+   tooltip says Workspaces. With vertical tabs, use the workspace toolbar button.
+2. In Home, open a few tabs and sign into a site. Create Work from the workspace
+   menu; creation selects it automatically. Open the same site there and verify
+   it has a separate login. New tabs should use Work automatically.
+3. Switch between Home and Work. Only the selected workspace's tabs should be
+   visible, and each workspace should retain its page state and login.
+4. Rename Work using its row's edit control. Its tabs and login should remain.
+   Quit and relaunch with the same `--profile workspaces-test` argument to check
+   that both workspace identities and their logins persist.
+5. Delete the disposable Work workspace. Its tabs should close and its site
+   storage should be erased. Creating another Work should start with fresh site
+   storage, even though the name is the same.
+
+This profile lives at `profiles/workspaces-test/`, separate from installed Brave
+and Zen profiles. The default launcher profile is `profiles/prototype/`. Tab
+restoration also follows the browser's normal startup setting; choose Continue
+where you left off if you want every open tab restored on launch. History,
+bookmarks, saved passwords and extensions currently belong to the shared profile.
 
 ## Smaller checks
 

@@ -4,8 +4,8 @@ An experiment to bring Zen Browser's usability and customization to Brave's
 Chromium foundation (Blink/V8 plus Brave's browser integrations).
 
 **Status: native workspace/container integration and controls implemented.
-Policy and service tests pass; the first complete browser build and native
-integration tests are being validated. No verified runnable release yet.**
+The Linux development browser builds and launches; policy, service, container
+and focused native browser tests pass. This remains an experimental prototype.**
 
 The intended result is Zen's interaction model running on Brave's foundation.
 Zen's Firefox-dependent interface cannot be connected directly to Blink; this

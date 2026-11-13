@@ -29,7 +29,7 @@ def main():
                          'python3 build/linux/build-browser.py --target brave,'
                          + ','.join(targets))
     artifacts = root / 'artifacts/tests' / args.build_dir
-    artifacts.mkdir(exist_ok=True)
+    artifacts.mkdir(parents=True, exist_ok=True)
     commands = []
     for target in targets:
         command = [str(output / target), '--test-launcher-jobs=1',
@@ -43,7 +43,7 @@ def main():
     private_files = []
     if (root / 'publish.env').exists():
         private_files = ['-v', f'/dev/null:{root / "publish.env"}:ro']
-    subprocess.run(['podman', 'run', '--rm', '--userns=keep-id',
+    subprocess.run(['podman', 'run', '--rm', '--init', '--userns=keep-id',
                     '--security-opt=label=disable', '--shm-size=1g',
                     '-v', f'{root}:{root}', *private_files, '-w', str(root / 'brave/src'),
                     'localhost/frankenbrowser-build:ubuntu24.04',

@@ -1,0 +1,244 @@
+From 2396e3bda513d1c5d96b796c6bb3df2a54cee093 Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Fri, 13 Nov 2026 21:27:59 +0100
+Subject: [PATCH] Fix startup registration, blank-tab isolation and restored
+ WebUI partitions
+
+---
+ ...browser_context_keyed_service_factories.cc |  2 ++
+ .../frankenbrowser/workspace_browsertest.cc   | 24 +++++++++++++++++
+ .../chrome/browser/tab_contents/tab_util.cc   | 26 ++++++++++++++++---
+ .../chrome/browser/ui/browser_tabrestore.cc   |  8 ++++--
+ .../renderer_host/navigation_entry_impl.cc    |  3 ++-
+ .../content/browser/site_instance_impl.cc     | 13 ++++++++--
+ components/containers/core/browser/BUILD.gn   |  2 ++
+ components/frankenbrowser/workspaces/BUILD.gn |  7 ++++-
+ 8 files changed, 76 insertions(+), 9 deletions(-)
+
+diff --git a/browser/browser_context_keyed_service_factories.cc b/browser/browser_context_keyed_service_factories.cc
+index 99b56580e..58d1d2a8c 100644
+--- a/browser/browser_context_keyed_service_factories.cc
++++ b/browser/browser_context_keyed_service_factories.cc
+@@ -123,6 +123,7 @@
+ 
+ #if BUILDFLAG(ENABLE_CONTAINERS)
+ #include "brave/browser/containers/containers_service_factory.h"
++#include "brave/browser/frankenbrowser/workspace_service_factory.h"
+ #endif
+ 
+ #if BUILDFLAG(ENABLE_TRAFFIC_CONTROL)
+@@ -209,6 +210,7 @@ void EnsureBrowserContextKeyedServiceFactoriesBuilt() {
+ 
+ #if BUILDFLAG(ENABLE_CONTAINERS)
+   ContainersServiceFactory::GetInstance();
++  frankenbrowser::WorkspaceServiceFactory::GetInstance();
+ #endif
+ 
+ #if BUILDFLAG(ENABLE_TRAFFIC_CONTROL)
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+index 9e2598ff6..b8b32e256 100644
+--- a/browser/frankenbrowser/workspace_browsertest.cc
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -5,6 +5,7 @@
+ 
+ #include <algorithm>
+ 
++#include "base/command_line.h"
+ #include "base/test/run_until.h"
+ #include "base/test/scoped_feature_list.h"
+ #include "base/test/test_future.h"
+@@ -62,6 +63,11 @@ class WorkspaceBrowserTest : public InProcessBrowserTest {
+     InProcessBrowserTest::SetUpOnMainThread();
+     ASSERT_TRUE(embedded_test_server()->Start());
+   }
++  void SetUpCommandLine(base::CommandLine* command_line) override {
++    InProcessBrowserTest::SetUpCommandLine(command_line);
++    // Exercise allowed background openers without depending on popup blocking.
++    command_line->AppendSwitch("disable-popup-blocking");
++  }
+   static bool Exec(content::WebContents* contents, std::string_view script) {
+     return content::ExecJs(contents, script,
+                            content::EXECUTE_SCRIPT_DEFAULT_OPTIONS,
+@@ -116,6 +122,24 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+   EXPECT_EQ(Eval(work_contents, "document.cookie"), "identity=work");
+ }
+ 
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       BlankTabsKeepIdentityOnFirstWebNavigation) {
++  ASSERT_TRUE(service());
++  const auto work = service()->Create("Work");
++  ASSERT_TRUE(work);
++  ASSERT_TRUE(service()->Activate(*work));
++  ui_test_utils::NavigateToURLWithDisposition(
++      browser(), GURL("about:blank"), WindowOpenDisposition::kNewForegroundTab,
++      ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP);
++  auto* contents = browser()->tab_strip_model()->GetActiveWebContents();
++  const auto container = service()->model().Find(*work)->container_id;
++  EXPECT_EQ(containers::GetContainerIdForWebContents(contents), container);
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(
++      browser(), embedded_test_server()->GetURL("/empty.html")));
++  EXPECT_EQ(browser()->tab_strip_model()->GetActiveWebContents(), contents);
++  EXPECT_EQ(containers::GetContainerIdForWebContents(contents), container);
++}
++
+ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+                        SwitchingPreservesLiveTabsAndHidesOtherWorkspace) {
+   ASSERT_TRUE(service());
+diff --git a/chromium_src/chrome/browser/tab_contents/tab_util.cc b/chromium_src/chrome/browser/tab_contents/tab_util.cc
+index 41b55c4a8..c455ac8a0 100644
+--- a/chromium_src/chrome/browser/tab_contents/tab_util.cc
++++ b/chromium_src/chrome/browser/tab_contents/tab_util.cc
+@@ -5,6 +5,8 @@
+ 
+ #include "chrome/browser/tab_contents/tab_util.h"
+ 
++#include <utility>
++
+ #include "brave/components/containers/buildflags/buildflags.h"
+ #include "content/public/browser/site_instance.h"
+ 
+@@ -12,9 +14,9 @@
+ // Extend GetSiteInstanceForNewTab to accept an optional StoragePartitionConfig.
+ // When a config is present it delegates to CreateForFixedStoragePartition;
+ // otherwise it falls back to CreateForURL.
+-#define GetSiteInstanceForNewTab(...) \
+-  GetSiteInstanceForNewTab(           \
+-      __VA_ARGS__,                    \
++#define GetSiteInstanceForNewTab(...)    \
++  GetSiteInstanceForNewTab_ChromiumImpl( \
++      __VA_ARGS__,                       \
+       std::optional<content::StoragePartitionConfig> storage_partition_config)
+ 
+ // Redirect CreateForURL to our helper which conditionally calls
+@@ -31,4 +33,22 @@
+ #if BUILDFLAG(ENABLE_CONTAINERS)
+ #undef CreateForURL
+ #undef GetSiteInstanceForNewTab
++
++namespace tab_util {
++
++scoped_refptr<content::SiteInstance> GetSiteInstanceForNewTab(
++    Profile* profile,
++    GURL url,
++    std::optional<content::StoragePartitionConfig> storage_partition_config) {
++  // Blank tabs still need a fixed partition, even though they have no site.
++  if (storage_partition_config &&
++      !content::SiteInstance::ShouldAssignSiteForURL(url)) {
++    return content::SiteInstance::CreateForURLWithOptionalFixedStoragePartition(
++        profile, url, storage_partition_config);
++  }
++  return GetSiteInstanceForNewTab_ChromiumImpl(
++      profile, std::move(url), std::move(storage_partition_config));
++}
++
++}  // namespace tab_util
+ #endif  // BUILDFLAG(ENABLE_CONTAINERS)
+diff --git a/chromium_src/chrome/browser/ui/browser_tabrestore.cc b/chromium_src/chrome/browser/ui/browser_tabrestore.cc
+index e8a725851..e0db6df5a 100644
+--- a/chromium_src/chrome/browser/ui/browser_tabrestore.cc
++++ b/chromium_src/chrome/browser/ui/browser_tabrestore.cc
+@@ -15,6 +15,7 @@
+ #include "chrome/browser/tab_contents/tab_util.h"
+ #include "chrome/browser/ui/webui/chrome_web_ui_controller_factory.h"
+ #include "components/sessions/core/serialized_navigation_entry.h"
++#include "content/public/browser/site_instance.h"
+ #include "content/public/browser/web_contents.h"
+ #endif  // BUILDFLAG(ENABLE_CONTAINERS)
+ 
+@@ -33,11 +34,14 @@ void MaybeSetContainerSiteInstance(
+     return;
+   }
+ 
+-  // Skips WebUI URLs even when a container partition applies, since eagerly
+-  // assigning their SiteInstance here would undo https://crrev.com/c/8287626.
++  // Preserve the partition without eagerly binding a WebUI site, which would
++  // undo https://crrev.com/c/8287626.
+   const GURL& url = navigations[selected_navigation].virtual_url();
+   if (ChromeWebUIControllerFactory::GetInstance()->UseWebUIForURL(
+           browser->GetProfile(), url)) {
++    create_params->site_instance =
++        content::SiteInstance::CreateForURLWithOptionalFixedStoragePartition(
++            browser->GetProfile(), GURL(), storage_partition_config);
+     return;
+   }
+   create_params->site_instance = tab_util::GetSiteInstanceForNewTab(
+diff --git a/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc b/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc
+index 48eff15b5..88dec5d20 100644
+--- a/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc
++++ b/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc
+@@ -100,7 +100,8 @@ NavigationEntryImpl::GetStoragePartitionKeyToRestore() {
+       // Assert the stored key matches the SiteInstance's partition config if we
+       // get here multiple times.
+       DUMP_WILL_BE_CHECK_EQ(storage_partition_key_to_restore_->first,
+-                            storage_partition_config.partition_domain());
++                            storage_partition_config.partition_domain())
++          << GetURL();
+       DUMP_WILL_BE_CHECK_EQ(storage_partition_key_to_restore_->second,
+                             storage_partition_config.partition_name());
+     }
+diff --git a/chromium_src/content/browser/site_instance_impl.cc b/chromium_src/content/browser/site_instance_impl.cc
+index 60db50860..a86c691b5 100644
+--- a/chromium_src/content/browser/site_instance_impl.cc
++++ b/chromium_src/content/browser/site_instance_impl.cc
+@@ -18,8 +18,17 @@ SiteInstance::CreateForURLWithOptionalFixedStoragePartition(
+     const GURL& url,
+     base::optional_ref<StoragePartitionConfig> storage_partition_config) {
+   if (storage_partition_config) {
+-    return CreateForFixedStoragePartition(browser_context, url,
+-                                          *storage_partition_config);
++    auto instance = SiteInstanceImpl::CreateForFixedStoragePartition(
++        browser_context, url, *storage_partition_config);
++    // Chromium leaves blank sites unassigned, including their default
++    // partition. Bind the blank site before WebContents creation so its first
++    // renderer and every subsequent navigation stay in the requested fixed
++    // partition.
++    if (!instance->HasSite()) {
++      instance->SetSite(UrlInfo(UrlInfoInit(url).WithStoragePartitionConfig(
++          *storage_partition_config)));
++    }
++    return instance;
+   } else {
+     return CreateForURL(browser_context, url);
+   }
+diff --git a/components/containers/core/browser/BUILD.gn b/components/containers/core/browser/BUILD.gn
+index 46e0c14c0..fab913975 100644
+--- a/components/containers/core/browser/BUILD.gn
++++ b/components/containers/core/browser/BUILD.gn
+@@ -62,6 +62,7 @@ static_library("browser") {
+     "//third_party/re2",
+     "//ui/base",
+     "//ui/color",
++    "//ui/color:mixers",
+     "//url",
+   ]
+ }
+@@ -80,6 +81,7 @@ source_set("test_support") {
+     "//testing/gmock",
+     "//testing/gtest",
+     "//ui/color",
++    "//ui/color:mixers",
+   ]
+ }
+ 
+diff --git a/components/frankenbrowser/workspaces/BUILD.gn b/components/frankenbrowser/workspaces/BUILD.gn
+index d01b0e3ec..e5865de3c 100644
+--- a/components/frankenbrowser/workspaces/BUILD.gn
++++ b/components/frankenbrowser/workspaces/BUILD.gn
+@@ -80,8 +80,13 @@ source_set("features") {
+ 
+ test("workspace_container_tests") {
+   deps = [
+-    "//base/test:run_all_unittests",
+     "//brave/components/containers/core/browser:unit_tests",
++    "//components/test:run_all_unittests",
++  ]
++  data_deps = [
++    "//brave/components:components_tests_pak",
++    "//components:components_tests_pak",
++    "//ui/resources:ui_test_pak_data",
+   ]
+ }
+ 
+-- 
+2.56.0
+
