@@ -16,6 +16,7 @@ requires a browser-interface port, with selective reuse of Zen code and assets.
 - [Source and build notes](docs/source-checkouts.md): revisions, prerequisites, next build steps.
 - [Weekly Brave upgrades](docs/upstream-upgrades.md): release selection, candidate builds, validation, promotion and rollback.
 - [RPM building and publishing](docs/rpm-publishing.md): validated packages and the private Gitea registry.
+- [Essentials](docs/essentials.md): workspace app tiles, editing, unloading and persistence.
 - [Source lock](sources.lock.json): exact revisions inspected.
 
 ## Product rule
@@ -58,7 +59,7 @@ python3 scripts/test-workspaces.py --compiler clang++ --sanitize
 ```
 
 These compile the actual C++ policy without requiring a Chromium build. The
-Chromium preference/service suite has also passed 11 tests.
+Chromium preference/service suite covers persistence and asynchronous deletion too.
 
 ## Build and launch the prototype
 
@@ -81,3 +82,7 @@ Ctrl+1–9 follows the saved workspace order. Use each workspace's three-dot men
 to move it earlier or later. This prototype retains Brave's branding and UI foundation;
 the broader Zen interface port remains ahead. See the build notes for details
 and the implementation status for current limitations.
+
+Right-click a website tab and choose **Add to Essentials** to make a saved tile
+above the vertical tab list. Each workspace owns its tiles and their login
+container. See [Essentials](docs/essentials.md) for editing, resetting and unloading.

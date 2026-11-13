@@ -22,6 +22,13 @@ The broader Zen interface remains ahead.
   Independent container pickers are hidden when isolated workspaces are enabled.
 - Workspace tabs omit the redundant container icon and its reserved space,
   including pinned and vertical tabs. The address bar retains its workspace badge.
+- Essentials are workspace-owned saved app tiles at the top of the vertical tab
+  bar, backed by native pinned tabs and the workspace's container. Clicking reuses
+  a page or opens its starting URL; closing/unloading leaves the tile. Tiles can
+  be edited, reset, reordered by drag or menu, and removed without closing their
+  live page. Session metadata follows native tab handles through discard and
+  restore. Version 1 workspace preferences migrate with their identities intact
+  and a saved pre-upgrade snapshot. See [Essentials](essentials.md).
 - The vertical tab bar has a fixed bottom workspace switcher with named,
   numbered buttons and an active highlight. Its menu opens workspace management;
   collapsed bars retain that menu. Overflow scrolls horizontally, and the active
@@ -67,18 +74,20 @@ The branch is `frankenbrowser`; the root repository retains exported commits in
 
 Passed:
 
-- 13 production policy scenarios, compiled with warnings as errors, using both
+- 16 production policy scenarios, compiled with warnings as errors, using both
   GCC and Clang with AddressSanitizer/UndefinedBehaviorSanitizer.
-- 12 real Chromium preference/service tests, covering persistent identity,
+- 16 real Chromium preference/service tests, covering persistent identity,
   deletion ordering, cancellation, cleanup retries, corruption and startup
   recovery of an interrupted deletion, reorder persistence and mutation blocking.
+  Essentials tests cover preference migration/backup, malformed records, saved
+  edits/order, ownership and deletion cancellation/completion.
 - Direct compilation with Brave's pinned Chromium compiler/flags of the browser
   controller, navigation adapters, native views, layout and tab-model overrides,
   search integrations and focused browser tests.
 - The custom Chromium patches apply cleanly to the pinned Chromium source.
 - 67 container tests, including registry-backed identities, retaining idle
   workspace storage and hiding independent container controls.
-- 16 focused native browser checks (including the PRE_/restart pair) for
+- 23 focused native browser checks (including PRE_/restart pairs) for
   automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.
@@ -92,10 +101,23 @@ Passed:
   service credentials and a real installed test extension's native popup.
   Linux package-channel checks verify independent default profile directories,
   including stable builds with `is_official_build=false`.
+  Essentials checks cover reuse/reset/unload/demotion, separate workspace cookies,
+  workspace deletion, discarded WebContents, beforeunload cancellation, shelf
+  visibility/clicking/drop ordering and session restoration of current navigation
+  while dormant tiles stay unloaded.
 - Complete component browser/test linking and a native desktop launch using the
   development launcher and a separate profile. The expected local test page
   loaded with the browser sandbox enabled.
 - Native desktop preview of the bottom switcher in an expanded vertical tab bar.
+- Native Essentials desktop checks in light/dark themes and expanded/collapsed
+  vertical tabs. Actual mouse input added/removed a tile, edited its name, dragged
+  its order and closed/reopened its page. Saved preferences retained the edit and
+  order, and Home/Work pages kept separate cookies and visibility. The final
+  component build/test log is `artifacts/essentials-build-final.log`; desktop
+  evidence is under `artifacts/essentials-validation/`.
+- Four build-readiness and ten development-launcher checks. The launcher rejects
+  unfinished/failed builds before touching a profile, preventing resource/executable
+  mismatches during a rebuild.
 - Live installation of Bitwarden 2026.10.2 through the normal Chrome Web Store
   permission prompt in a separate test profile, followed by its native popup
   loading successfully. Its update request redirected to Google's download
@@ -140,7 +162,7 @@ implementation:
 - Cookie/site storage is isolated. History, passwords, bookmarks and extensions
   still belong to the shared browser profile. Selected-tab memory is currently
   per process, while the workspace registry and active identity persist.
-- Pins are filtered by identity, but Essentials, Zen-style Glance/Split View,
+- Pins and Essentials are filtered by identity. Zen-style Glance/Split View,
   workspace icons/colors, compact chrome and the broader Zen customization model
   are later milestones.
 - Full visual/accessibility review and performance measurement remain pending.
@@ -150,3 +172,7 @@ The launcher enables the feature and normally uses
 directory; `--profile` retains separate test directories under `profiles/`.
 Existing profiles are not migrated automatically. The feature is disabled by
 default in ordinary upstream Brave launches.
+
+Essentials are included in the latest component development build. The previously
+published RPM 1.102.8-1 predates this feature; no replacement RPM was published as
+part of this change.

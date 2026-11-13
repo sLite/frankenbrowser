@@ -2,6 +2,7 @@
 """Compile Frankenbrowser with Brave's toolchain in a local Ubuntu container."""
 
 import argparse
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -56,15 +57,31 @@ def main():
     private_files = []
     if (root / 'publish.env').exists():
         private_files = ['-v', f'/dev/null:{root / "publish.env"}:ro']
-    subprocess.run(['podman', 'run', '--rm', '--name', 'frankenbrowser-build',
-                    '--env', f'SISO_LIMITS=local={args.jobs},remote={args.jobs}',
-                    '--userns=keep-id', '--security-opt=label=disable',
-                    '-v', f'{root}:{root}', *private_files, '-w', str(root / 'brave/src/brave'),
-                    image, *build], check=True)
-    if args.verify:
-        subprocess.run(['python3', str(root / 'scripts/test-browser-workspaces.py'),
-                        '--build-dir', args.build_dir],
-                       check=True)
+    state = root / 'artifacts/builds' / args.build_dir / 'status.json'
+    state.parent.mkdir(parents=True, exist_ok=True)
+
+    def record(status):
+        temporary = state.with_suffix('.tmp')
+        temporary.write_text(json.dumps({'status': status}) + '\n')
+        temporary.replace(state)
+
+    # Resource packs and shared libraries change before the executable links.
+    # Keep the development launcher away from a partially updated output tree.
+    record('building')
+    final_status = 'failed'
+    try:
+        subprocess.run(['podman', 'run', '--rm', '--name', 'frankenbrowser-build',
+                        '--env', f'SISO_LIMITS=local={args.jobs},remote={args.jobs}',
+                        '--userns=keep-id', '--security-opt=label=disable',
+                        '-v', f'{root}:{root}', *private_files, '-w', str(root / 'brave/src/brave'),
+                        image, *build], check=True)
+        if args.verify:
+            subprocess.run(['python3', str(root / 'scripts/test-browser-workspaces.py'),
+                            '--build-dir', args.build_dir],
+                           check=True)
+        final_status = 'ready' if 'brave' in targets else 'needs_browser_build'
+    finally:
+        record(final_status)
     return 0
 
 

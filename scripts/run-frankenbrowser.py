@@ -2,6 +2,7 @@
 """Launch Frankenbrowser with isolated workspaces and its own user data directory."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -40,6 +41,16 @@ def main():
     if args.print_user_data_dir:
         print(profile)
         return 0
+    state = root / 'artifacts/builds/frankenbrowser/status.json'
+    if state.exists():
+        try:
+            status = json.loads(state.read_text())['status']
+        except (OSError, ValueError, KeyError, TypeError):
+            status = 'unknown'
+        if status != 'ready':
+            raise SystemExit(
+                f'Browser build is not ready ({status}). Wait for the build to finish '
+                'successfully, or rerun python3 build/linux/build-browser.py --verify.')
     executable = root / 'brave/src/out/frankenbrowser/frankenbrowser'
     if not executable.is_file():
         raise SystemExit('Browser is not built yet. Run python3 build/linux/build-browser.py first.')

@@ -235,12 +235,13 @@ test is a gap to resolve, not a green result.
 | Search and commands | Open-tab/omnibox/semantic results, selection ranges, bulk close and duplicate close respect the workspace |
 | Background actions | A hidden opener retains identity without switching focus or exposing its tabs |
 | Restart | Registry, active workspace and both persistent login identities survive process restart |
+| Essentials | Workspace-local tiles reuse their native page, keep their container, survive close/discard/restore and retain saved edits/order; dormant tiles stay unloaded |
 | Deletion | Close owned tabs/popups before erasure; honor beforeunload cancellation; clear storage and reject old identities |
 | Recovery | Interrupted or failed cleanup is retried without destroying another workspace's storage |
 | Restore and UI smoke | Reopen/session restore, horizontal and supported vertical tabs, dialogs and native workspace controls work |
 
 The focused suite currently covers policy/service behavior and many browser
-scenarios, including a PRE_/restart pair. Inspect its actual coverage at the new
+scenarios, including PRE_/restart pairs for workspaces and Essentials. Inspect its actual coverage at the new
 revision and add meaningful tests for uncovered regressions found during the
 upgrade. Optional semantic-search checks may be omitted only in configurations
 where that product feature is compiled out; record that scope explicitly.

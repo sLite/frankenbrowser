@@ -2,6 +2,7 @@
 """Check launcher data-directory selection without opening real browser profiles."""
 
 import os
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -70,6 +71,23 @@ class LauncherDirectoryTest(unittest.TestCase):
     def test_browser_arguments_cannot_silently_override_directory(self):
         result = self.resolve('--profile', 'test', '--', '--user-data-dir=elsewhere')
         self.assertEqual(result.returncode, 2)
+
+    def test_incomplete_build_is_blocked_before_touching_profile(self):
+        launcher = self.directory / 'scripts/run-frankenbrowser.py'
+        launcher.parent.mkdir()
+        launcher.write_bytes(LAUNCHER.read_bytes())
+        state = self.directory / 'artifacts/builds/frankenbrowser/status.json'
+        state.parent.mkdir(parents=True)
+        profile = self.directory / 'profile'
+        for status in ['building', 'failed', 'needs_browser_build', 'unknown']:
+            with self.subTest(status=status):
+                state.write_text(json.dumps({'status': status}))
+                result = subprocess.run(
+                    [sys.executable, str(launcher), '--user-data-dir', str(profile)],
+                    capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn('Browser build is not ready', result.stderr)
+                self.assertFalse(profile.exists())
 
 
 if __name__ == '__main__':

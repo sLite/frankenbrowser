@@ -66,6 +66,13 @@ Do not run two builds against the same output directory concurrently. Retain
 completed downloads and build outputs when resuming a failed or interrupted build.
 No cache deletion is required by these helpers.
 
+The build helper records whether each output directory is ready under
+`artifacts/builds/`. The development launcher refuses to start an incomplete or
+failed default build: resource packs and shared libraries can change before the
+executable links. Finish a full browser build successfully before launching;
+an object-only preflight does not make the browser ready. Installed RPMs use
+their own completed files and are unaffected by this development guard.
+
 ## Launch
 
 Once the browser has linked successfully:
@@ -94,6 +101,17 @@ Additional browser arguments follow `--`. The initial workspace
 is Home. Open the native workspace button to create Work, switch, rename or delete.
 The executable is named `frankenbrowser`; the interface still carries upstream
 Brave branding at this stage.
+
+For the Essentials feature, use a fresh test profile initially:
+
+```sh
+python3 scripts/run-frankenbrowser.py --profile essentials-test
+```
+
+Enable vertical tabs, open a website and right-click its tab → **Add to Essentials**.
+Saved tiles appear above the ordinary tabs. Right-click a tile to edit, reset,
+unload, reorder or remove it. See [Essentials](essentials.md), including the
+workspace preference version change and downgrade considerations.
 
 For a first manual check, run this from the project root:
 
