@@ -49,7 +49,7 @@ pass `--source-lock` explicitly when publishing another checkout's artifact.
 ## Build a separately tested RPM configuration
 
 ```sh
-python3 build/linux/build-rpm.py --jobs 6
+python3 build/linux/build-rpm.py --jobs 16
 ```
 
 The helper aligns the generated version files with Brave's package version using
@@ -67,6 +67,9 @@ the named `frankenbrowser-build` container and must run sequentially. Do not
 launch this second build while the initial component build or its validation
 continuation is still active. A new non-component configuration requires
 substantial compilation even when the component build has finished.
+The first validated `Static` RPM build on this 32-thread, 32 GB workstation used
+16 compilation jobs. Choose concurrency from available memory when using another
+machine or sharing resources with other work.
 
 The Linux package identity is `frankenbrowser`, its executable is
 `/opt/frankenbrowser/frankenbrowser`, and the command link is
@@ -100,7 +103,8 @@ Normal launches use the separate XDG Frankenbrowser profile. Enabled-feature
 flags are merged with the workspace feature; explicit disable flags and other
 browser arguments are preserved. Python is build tooling, not a runtime launcher
 dependency. `build-rpm.py` checks the real installer layout and rendered wrapper
-with `scripts/test-linux-package-launcher.py` before building. Full RPM install
+with `scripts/test-linux-package-launcher.py` before building. Its checks also run
+real icon registration in a temporary directory. Full RPM install
 and sandboxed startup validation remain required before publishing.
 
 The initial RPM Release is `1`. If a different fork artifact keeps the same
@@ -116,7 +120,9 @@ browser installs or starts. Before publication:
    implementation and build configuration used for the RPM.
 2. Inspect `rpm -qp` metadata, requirements, file ownership and scriptlets. Check
    the package name, version, architecture, sandbox permissions and absence of
-   conflicting Brave installation paths or repository setup.
+   conflicting Brave installation paths or repository setup. Verify that the
+   package registers its desktop icons; the single-word package name needs
+   xdg-utils' explicit vendor-prefix override.
 3. Install the RPM with dependencies in a disposable RPM-based container or VM,
    suitable for the target openSUSE system. Do not install on the host or use an
    old RPM's installation result for the new artifact.

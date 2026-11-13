@@ -24,7 +24,7 @@
     "chromium": {
       "version": "158.0.8127.37",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized; component browser and focused native suites built and passed",
+      "status": "source, DEPS and pinned toolchains synchronized; component and non-component browsers and focused native suites passed; installed RPM workspace and sandbox checks passed",
       "revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4"
     },
     "firefox": {

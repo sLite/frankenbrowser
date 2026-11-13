@@ -2,9 +2,10 @@
 
 Frankenbrowser now has a native Brave implementation of isolated workspaces,
 behind the `FrankenbrowserWorkspaces` development feature. This is an experimental
-browser fork. The complete Linux component build, focused native integration
-tests and a desktop startup/page-load check passed on 2026-11-13. It is ready for
-development testing; release packaging and the broader Zen interface remain ahead.
+browser fork. Linux component and non-component builds, focused native integration
+tests and sandboxed desktop checks passed. RPM 1.102.8-1 installed and passed its
+workspace checks in a fresh openSUSE Tumbleweed container on 2026-11-14.
+The broader Zen interface remains ahead.
 
 ## Implemented
 
@@ -77,7 +78,7 @@ Passed:
 - The custom Chromium patches apply cleanly to the pinned Chromium source.
 - 67 container tests, including registry-backed identities, retaining idle
   workspace storage and hiding independent container controls.
-- 15 focused native browser checks (including the PRE_/restart pair) for
+- 16 focused native browser checks (including the PRE_/restart pair) for
   automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.
@@ -89,6 +90,8 @@ Passed:
   viewport reserved above it. The restart pair also verifies saved order.
   Extension checks cover the public update endpoint in a build without Brave
   service credentials and a real installed test extension's native popup.
+  Linux package-channel checks verify independent default profile directories,
+  including stable builds with `is_official_build=false`.
 - Complete component browser/test linking and a native desktop launch using the
   development launcher and a separate profile. The expected local test page
   loaded with the browser sandbox enabled.
@@ -97,12 +100,22 @@ Passed:
   permission prompt in a separate test profile, followed by its native popup
   loading successfully. Its update request redirected to Google's download
   service and returned HTTP 200; no vault account was used.
-- Seven package-launcher checks exercise the actual installer configuration for
+- Eight package-launcher checks exercise the actual installer configuration for
   stable/beta/dev/nightly, non-overlapping binary and wrapper paths, command/menu
   targets, feature merging, custom data paths and process exit codes. The real GN
   packaging-file staging target also passed. A staged wrapper launched the
   existing component executable, loaded a test page and initialized a workspace
-  without the Python helper. Full RPM installation validation is still pending.
+  without the Python helper. Icon registration runs the real xdg-utils program
+  against a disposable icon directory.
+- A separate non-component `Static` browser build passed the same native suites.
+  The resulting RPM installed with its dependencies in fresh openSUSE Tumbleweed.
+  Its command and desktop entry resolved to the native shell launcher, icons
+  registered successfully, shared libraries resolved and the root-owned sandbox
+  helper retained mode 4755. An unprivileged installed browser used the default
+  Frankenbrowser XDG profile, switched workspaces with Ctrl+1/Ctrl+2, kept Work/Home
+  tabs and cookies separate, and preserved both login identities across restart.
+  Chromium reported namespace and seccomp sandboxing enabled. The validation
+  container had no source tree or build directories mounted.
 
 Initial runtime validation exposed and fixed late workspace-factory registration,
 missing blank-tab partitions and loss of the partition during WebUI restoration.
