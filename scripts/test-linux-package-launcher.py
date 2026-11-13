@@ -5,6 +5,8 @@ import argparse
 import importlib.util
 import os
 from pathlib import Path
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -96,6 +98,37 @@ class PackageLauncherTest(unittest.TestCase):
                             if str(a.dst) == 'usr/bin/' + name)
                 self.assertEqual(link.symlink_target,
                                  config.info_vars['INSTALLDIR'] + '/frankenbrowser-wrapper')
+
+    @unittest.skipUnless(shutil.which('xdg-icon-resource'), 'xdg-utils is required')
+    def test_rendered_icon_install_accepts_the_package_name(self):
+        config = self.config('stable')
+        directory = self.directory / 'app'
+        directory.mkdir()
+        logo = CORE / 'app/theme/default_100_percent/brave/linux/product_logo_16.png'
+        shutil.copyfile(logo, directory / logo.name)
+        context = config.get_template_context()
+        context.update(INSTALLDIR=str(directory), logo_resources_png=logo.name)
+        rendered = self.directory / 'postinst'
+        installer.process_template(SRC / 'chrome/installer/linux/common/postinst.include',
+                                   rendered, context)
+        # Execute only icon registration, never host desktop/default-app setup.
+        block = re.match(r'(?s)\A# Add icons .*?\ndone\n', rendered.read_text())
+        self.assertIsNotNone(block)
+        script = self.directory / 'icons.sh'
+        script.write_text(block.group())
+        tools = self.directory / 'bin'
+        tools.mkdir()
+        command = tools / 'xdg-icon-resource'
+        command.write_text('#!/bin/sh\nexec ' +
+                           shlex.quote(shutil.which('xdg-icon-resource')) +
+                           ' "$@" --mode user --noupdate\n')
+        command.chmod(0o755)
+        environment = self.environment | {'PATH': str(tools) + os.pathsep + os.environ['PATH']}
+        result = subprocess.run(['bash', str(script)], env=environment,
+                                capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        icon = Path(environment['XDG_DATA_HOME']) / 'icons/hicolor/16x16/apps/frankenbrowser.png'
+        self.assertEqual(icon.read_bytes(), logo.read_bytes())
 
     def test_default_launcher_enables_workspaces_without_python(self):
         result, arguments = self.launch('https://example.invalid/a path')

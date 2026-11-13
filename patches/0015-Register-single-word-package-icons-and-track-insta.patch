@@ -1,0 +1,131 @@
+From fd2d65003c6781f2c1dd63624abe6c3a12b434da Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Sat, 14 Nov 2026 00:02:07 +0100
+Subject: [PATCH] Register single-word package icons and track installer
+ overrides
+
+---
+ .../installer/linux/common/installer.py       | 14 ++++++++++
+ patches/chrome-installer-linux-BUILD.gn.patch | 27 ++++++++++++-------
+ 2 files changed, 32 insertions(+), 9 deletions(-)
+
+diff --git a/chromium_src/chrome/installer/linux/common/installer.py b/chromium_src/chrome/installer/linux/common/installer.py
+index 27175c70b..cd253a84b 100644
+--- a/chromium_src/chrome/installer/linux/common/installer.py
++++ b/chromium_src/chrome/installer/linux/common/installer.py
+@@ -6,6 +6,20 @@
+ import override_utils
+ 
+ 
++@override_utils.override_function(globals())
++def _process_template_includes(original_function, input_file, include_stack):
++    content = original_function(input_file, include_stack)
++    if pathlib.Path(input_file).name == "postinst.include":
++        command = '"$XDG_ICON_RESOURCE" install --size'
++        if content.count(command) != 1:
++            raise RuntimeError("Review the changed Linux icon-install template")
++        # The package name is intentionally a single word.
++        content = content.replace(
++            command, '"$XDG_ICON_RESOURCE" install --novendor --size'
++        )
++    return content
++
++
+ # This override:
+ # - Maps dev/unstable/alpha -> dev
+ # - Adds nightly as a supported channel
+diff --git a/patches/chrome-installer-linux-BUILD.gn.patch b/patches/chrome-installer-linux-BUILD.gn.patch
+index e166c597e..1a750dbfa 100644
+--- a/patches/chrome-installer-linux-BUILD.gn.patch
++++ b/patches/chrome-installer-linux-BUILD.gn.patch
+@@ -1,5 +1,5 @@
+ diff --git a/chrome/installer/linux/BUILD.gn b/chrome/installer/linux/BUILD.gn
+-index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..59f143b5323c386d1d7b94925a9f7ecacb4a593b 100644
++index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..7040f219ac946b83b20e1afba3c6b947bfae1971 100644
+ --- a/chrome/installer/linux/BUILD.gn
+ +++ b/chrome/installer/linux/BUILD.gn
+ @@ -2,6 +2,7 @@
+@@ -20,7 +20,16 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..59f143b5323c386d1d7b94925a9f7eca
+  packaging_files_binaries = packaging_files_executables + packaging_files_shlibs
+  
+  # TODO(mmoss) Any convenient way to get all the relevant build files?
+-@@ -210,6 +214,10 @@ action("merge_rpm_dependencies") {
++@@ -115,6 +119,8 @@ packaging_files = packaging_files_binaries + [
++                     "$root_out_dir/MEIPreload/manifest.json",
++                     "$root_out_dir/MEIPreload/preloaded_data.pb",
++                   ]
+++packaging_files += [ "//brave/chromium_src/chrome/installer/linux/common/installer.py" ]
+++
++ if (enable_swiftshader) {
++   packaging_files += [ "$root_out_dir/vk_swiftshader_icd.json" ]
++ }
++@@ -210,6 +216,10 @@ action("merge_rpm_dependencies") {
+  strip_binary("strip_chrome_binary") {
+    binary_input = "$root_out_dir/chrome"
+    deps = [ "//chrome" ]
+@@ -31,7 +40,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..59f143b5323c386d1d7b94925a9f7eca
+  }
+  
+  strip_binary("strip_chrome_crashpad_handler") {
+-@@ -225,6 +233,10 @@ strip_binary("strip_chrome_management_service") {
++@@ -225,6 +235,10 @@ strip_binary("strip_chrome_management_service") {
+  strip_binary("strip_chrome_sandbox") {
+    binary_input = "$root_out_dir/chrome_sandbox"
+    deps = [ "//sandbox/linux:chrome_sandbox" ]
+@@ -42,7 +51,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..59f143b5323c386d1d7b94925a9f7eca
+  }
+  
+  # On ChromeOS, system services depend on real ANGLE libraries rather than dummy
+-@@ -378,6 +390,8 @@ copy("common_packaging_files") {
++@@ -378,6 +392,8 @@ copy("common_packaging_files") {
+    }
+  
+    outputs = [ "$root_out_dir/installer/common/{{source_file_part}}" ]
+@@ -51,7 +60,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..59f143b5323c386d1d7b94925a9f7eca
+  }
+  
+  copy("deb_packaging_files") {
+-@@ -484,6 +498,7 @@ group("installer_deps") {
++@@ -484,6 +500,7 @@ group("installer_deps") {
+      ":theme_files",
+      "//chrome",
+    ]
+@@ -59,7 +68,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..59f143b5323c386d1d7b94925a9f7eca
+    public_deps += [
+      "//chrome:packed_resources",
+      "//chrome/browser/enterprise/connectors/device_trust/key_management/installer/management_service:chrome_management_service",
+-@@ -561,11 +576,16 @@ group("installer_deps") {
++@@ -561,11 +578,16 @@ group("installer_deps") {
+  template("linux_package") {
+    assert(defined(invoker.channel))
+    channel = invoker.channel
+@@ -76,7 +85,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..59f143b5323c386d1d7b94925a9f7eca
+    }
+  
+    deb_target_name = "${target_name}_deb"
+-@@ -576,6 +596,12 @@ template("linux_package") {
++@@ -576,6 +598,12 @@ template("linux_package") {
+  
+      inputs = packaging_files
+      outputs = [ "$root_out_dir/${package}-${channel}_${chrome_version_full}-1_${deb_arch}.deb" ]
+@@ -89,7 +98,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..59f143b5323c386d1d7b94925a9f7eca
+  
+      args = [
+        "-a",
+-@@ -614,6 +640,10 @@ template("linux_package") {
++@@ -614,6 +642,10 @@ template("linux_package") {
+  
+        inputs = packaging_files
+        outputs = [ "$root_out_dir/${package}-${channel}-${chrome_version_full}-1.${rpm_arch}.rpm" ]
+@@ -100,7 +109,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..59f143b5323c386d1d7b94925a9f7eca
+  
+        args = [
+          "-a",
+-@@ -718,3 +748,6 @@ if (!is_chromeos) {
++@@ -718,3 +750,6 @@ if (!is_chromeos) {
+      }
+    }
+  }
+-- 
+2.56.0
+

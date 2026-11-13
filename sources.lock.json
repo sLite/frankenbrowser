@@ -1,6 +1,6 @@
 {
   "project": "frankenbrowser",
-  "recorded_on": "2026-11-13",
+  "recorded_on": "2026-11-14",
   "repositories": [
     {
       "name": "zen",
@@ -36,7 +36,7 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "83c19efb229d8939b46a93eabc8347e6fa642eda",
+    "revision": "fd2d65003c6781f2c1dd63624abe6c3a12b434da",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
@@ -51,7 +51,8 @@
       "patches/0011-Fix-keyless-extension-downloads-and-allow-profile-ow.patch",
       "patches/0012-Launch-installed-Frankenbrowser-natively-with-isolat.patch",
       "patches/0013-Keep-RPM-alternatives-links-distinct-from-channel-l.patch",
-      "patches/0014-Select-packaged-profile-directories-independently-o.patch"
+      "patches/0014-Select-packaged-profile-directories-independently-o.patch",
+      "patches/0015-Register-single-word-package-icons-and-track-insta.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }
