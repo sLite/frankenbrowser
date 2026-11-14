@@ -1,0 +1,1759 @@
+From 5b9a049d8dfe35c11828ff65fd8ee8b79610fb48 Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Sat, 14 Nov 2026 04:07:05 +0100
+Subject: [PATCH] Manage workspace-owned containers through browser settings
+
+---
+ app/brave_settings_strings.grdp               |  54 ++++
+ .../brave_content_page/containers.html.ts     |   6 +-
+ .../settings/brave_content_page/containers.ts |   7 +
+ .../workspace_containers.css                  | 107 +++++++
+ .../workspace_containers.html.ts              | 240 ++++++++++++++
+ .../workspace_containers.ts                   | 298 ++++++++++++++++++
+ browser/resources/settings/sources.gni        |   3 +
+ browser/ui/BUILD.gn                           |   1 +
+ browser/ui/webui/brave_settings_ui.cc         |  13 +-
+ ...ave_settings_localized_strings_provider.cc |  21 ++
+ components/containers/core/browser/BUILD.gn   |   3 +
+ .../browser/containers_settings_handler.cc    | 220 ++++++++++++-
+ .../browser/containers_settings_handler.h     |  31 +-
+ .../containers_settings_handler_unittest.cc   |  15 +
+ .../workspace_settings_handler_unittest.cc    | 258 +++++++++++++++
+ .../containers/core/mojom/containers.mojom    |  29 ++
+ .../workspaces/workspace_service.cc           |  34 ++
+ .../workspaces/workspace_service.h            |   1 +
+ ui/webui/resources/BUILD.gn                   |   1 +
+ 19 files changed, 1334 insertions(+), 8 deletions(-)
+ create mode 100644 browser/resources/settings/brave_content_page/workspace_containers.css
+ create mode 100644 browser/resources/settings/brave_content_page/workspace_containers.html.ts
+ create mode 100644 browser/resources/settings/brave_content_page/workspace_containers.ts
+ create mode 100644 components/containers/core/browser/workspace_settings_handler_unittest.cc
+
+diff --git a/app/brave_settings_strings.grdp b/app/brave_settings_strings.grdp
+index 97559d3ba..793eac10a 100644
+--- a/app/brave_settings_strings.grdp
++++ b/app/brave_settings_strings.grdp
+@@ -146,6 +146,60 @@
+     <message name="IDS_SETTINGS_DRAG_TO_REORDER_LABEL" desc="Accessible label for a list item reorder handle that supports arrow-key movement" formatter_data="webui=Containers">
+       Reorder item. Use arrow keys to move.
+     </message>
++    <message name="IDS_SETTINGS_WORKSPACE_TITLE" desc="Workspace settings page title" formatter_data="webui=Containers">
++      Workspaces
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_DESCRIPTION" desc="Explanation of workspace-owned browsing containers" formatter_data="webui=Containers">
++      Each workspace has its own container for cookies and site data. New tabs always use the active workspace.
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_ORDER_HINT" desc="Explanation of how workspace order affects keyboard shortcuts" formatter_data="webui=Containers">
++      The order below also sets the Ctrl+1 through Ctrl+9 workspace shortcuts.
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_ADD" desc="Button and dialog title to create a workspace" formatter_data="webui=Containers">
++      Add workspace
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_EDIT" desc="Button and dialog title to edit a workspace" formatter_data="webui=Containers">
++      Edit workspace
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_NAME" desc="Workspace name input label" formatter_data="webui=Containers">
++      Workspace name
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_ICON" desc="Workspace icon selection label" formatter_data="webui=Containers">
++      Workspace icon
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_DELETE" desc="Button and dialog title to delete a workspace" formatter_data="webui=Containers">
++      Delete workspace
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_DELETE_DESCRIPTION" desc="Confirmation before deleting a workspace and its browsing identity" formatter_data="webui=Containers">
++      Deleting <ph name="WORKSPACE_NAME">$1<ex>Work</ex></ph> closes all its tabs and removes its cookies, site data and Essentials. Bookmarks are kept.
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_ACTIVE" desc="Label for the active workspace" formatter_data="webui=Containers">
++      Active workspace
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_RETRY" desc="Action to retry an incomplete workspace deletion" formatter_data="webui=Containers">
++      Retry deletion
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_PENDING" desc="Status of a workspace whose deletion is incomplete" formatter_data="webui=Containers">
++      Deletion in progress or awaiting retry
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_UNAVAILABLE" desc="Workspace service is unavailable or could not be loaded" formatter_data="webui=Containers">
++      Workspace management is unavailable. Close and reopen this settings page to try again.
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_ERROR" desc="Workspace mutation failed, including a site cancelling tab closure" formatter_data="webui=Containers">
++      The change could not be completed. If a site cancelled closing its tabs, resolve its prompt and try again.
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_INVALID_NAME" desc="Workspace name validation error" formatter_data="webui=Containers">
++      Enter a workspace name containing more than whitespace.
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_BUSY" desc="Workspace mutations blocked during deletion" formatter_data="webui=Containers">
++      Wait for the current workspace operation to finish.
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_MOVE_EARLIER" desc="Accessible action to move a named workspace earlier in the list" formatter_data="webui=Containers">
++      Move <ph name="WORKSPACE_NAME">$1<ex>Work</ex></ph> earlier
++    </message>
++    <message name="IDS_SETTINGS_WORKSPACE_MOVE_LATER" desc="Accessible action to move a named workspace later in the list" formatter_data="webui=Containers">
++      Move <ph name="WORKSPACE_NAME">$1<ex>Work</ex></ph> later
++    </message>
+   </if>
+   <if expr="enable_traffic_control">
+     <message name="IDS_SETTINGS_TRAFFIC_CONTROL_SECTION_LABEL" desc="The label for section containing Traffic Control settings" formatter_data="webui=TrafficControl">
+diff --git a/browser/resources/settings/brave_content_page/containers.html.ts b/browser/resources/settings/brave_content_page/containers.html.ts
+index 6c47d7376..4c9c11164 100644
+--- a/browser/resources/settings/brave_content_page/containers.html.ts
++++ b/browser/resources/settings/brave_content_page/containers.html.ts
+@@ -15,7 +15,9 @@ import './containers_icon.js'
+ import './containers_background_chip.js'
+ 
+ export function getHtml(this: SettingsBraveContentContainersElement) {
+-  return html`<!--_html_template_start_-->
++  return html`${this.workspaceMode_()
++    ? html`<settings-workspace-containers></settings-workspace-containers>`
++    : html`<!--_html_template_start_-->
+     <settings-section id="containers" page-title="$i18n{SETTINGS_CONTAINERS_SECTION_LABEL}">
+       <div class="cr-row first two-line">
+         <div class="flex">
+@@ -258,5 +260,5 @@ export function getHtml(this: SettingsBraveContentContainersElement) {
+           `
+         : nothing}
+     </settings-section>
+-    <!--_html_template_end_-->`
++    <!--_html_template_end_-->`}`
+ }
+diff --git a/browser/resources/settings/brave_content_page/containers.ts b/browser/resources/settings/brave_content_page/containers.ts
+index b807f39d9..b17ead2f3 100644
+--- a/browser/resources/settings/brave_content_page/containers.ts
++++ b/browser/resources/settings/brave_content_page/containers.ts
+@@ -11,6 +11,8 @@ import '../controls/settings_toggle_button.js'
+ 
+ import { I18nMixinLit } from '//resources/cr_elements/i18n_mixin_lit.js'
+ import { assert } from '//resources/js/assert.js'
++import { loadTimeData } from '//resources/js/load_time_data.js'
++import './workspace_containers.js'
+ import { CrInputElement } from 'chrome://resources/cr_elements/cr_input/cr_input.js'
+ import {
+   CrLitElement,
+@@ -93,6 +95,8 @@ export class SettingsBraveContentContainersElement extends SettingsBraveContentC
+     }
+   }
+ 
++  workspaceMode_() { return loadTimeData.getBoolean('frankenbrowserWorkspacesEnabled') }
++
+   private browserProxy = ContainersSettingsHandlerBrowserProxy.getInstance()
+   accessor containersEnabledPref_:
+     | chrome.settingsPrivate.PrefObject<boolean>
+@@ -108,6 +112,9 @@ export class SettingsBraveContentContainersElement extends SettingsBraveContentC
+ 
+   override connectedCallback() {
+     super.connectedCallback()
++    if (loadTimeData.getBoolean('frankenbrowserWorkspacesEnabled')) {
++      return
++    }
+     this.browserProxy.handler.getContainers().then(({ containers }) => {
+       this.onContainersListUpdated_(containers)
+     })
+diff --git a/browser/resources/settings/brave_content_page/workspace_containers.css b/browser/resources/settings/brave_content_page/workspace_containers.css
+new file mode 100644
+index 000000000..1969a6f1d
+--- /dev/null
++++ b/browser/resources/settings/brave_content_page/workspace_containers.css
+@@ -0,0 +1,107 @@
++/* Copyright (c) 2026 Frankenbrowser contributors.
++   This Source Code Form is subject to the terms of the Mozilla Public
++   License, v. 2.0. If a copy of the MPL was not distributed with this file,
++   You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++/* #css_wrapper_metadata_start
++ * #type=style-lit
++ * #import=//resources/cr_elements/cr_shared_style_lit.css.js
++ * #include=cr-shared-style-lit
++ * #css_wrapper_metadata_end */
++
++.description {
++  color: var(--leo-color-text-secondary);
++}
++
++.list {
++  margin: var(--leo-spacing-xl);
++  border: 1px solid var(--leo-color-divider-subtle);
++  border-radius: var(--leo-radius-m);
++}
++
++.workspace {
++  display: flex;
++  align-items: center;
++  gap: var(--leo-spacing-xl);
++  padding: var(--leo-spacing-l);
++  border-bottom: 1px solid var(--leo-color-divider-subtle);
++}
++
++.workspace:last-child {
++  border-bottom: none;
++}
++
++.workspace > leo-icon {
++  color: var(--leo-color-icon-default);
++  flex-shrink: 0;
++}
++
++.label {
++  flex: 1;
++  min-width: 0;
++}
++
++.name {
++  overflow-wrap: anywhere;
++  color: var(--leo-color-text-primary);
++}
++
++.hint {
++  color: var(--leo-color-text-secondary);
++  font: var(--leo-font-small-regular);
++}
++
++.actions {
++  display: flex;
++  flex-shrink: 0;
++  gap: var(--leo-spacing-s);
++}
++
++.error {
++  color: var(--leo-color-systemfeedback-error-text);
++  margin-block: var(--leo-spacing-l);
++}
++
++cr-dialog {
++  --cr-dialog-width: 526px;
++}
++
++.icon-label {
++  margin-block: var(--leo-spacing-xl) var(--leo-spacing-m);
++}
++
++.icons {
++  display: grid;
++  grid-template-columns: repeat(5, 40px);
++  gap: var(--leo-spacing-m);
++}
++
++@media (max-width: 560px) {
++  .workspace {
++    flex-wrap: wrap;
++  }
++  .actions {
++    margin-inline-start: auto;
++  }
++  .icons {
++    grid-template-columns: repeat(3, 40px);
++  }
++}
++
++.icon-button {
++  min-width: 32px;
++  width: 32px;
++  height: 32px;
++  padding: 0;
++  border: none;
++}
++
++.icon-choice {
++  --cr-icon-button-size: 40px;
++  border-radius: var(--leo-radius-s);
++}
++
++.icon-choice[aria-pressed='true'] {
++  background: var(--leo-color-container-highlight);
++  border-color: var(--leo-color-icon-interactive);
++}
+diff --git a/browser/resources/settings/brave_content_page/workspace_containers.html.ts b/browser/resources/settings/brave_content_page/workspace_containers.html.ts
+new file mode 100644
+index 000000000..f3b3e8fae
+--- /dev/null
++++ b/browser/resources/settings/brave_content_page/workspace_containers.html.ts
+@@ -0,0 +1,240 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++import { html, nothing, repeat } from '//resources/lit/v3_0/lit.rollup.js'
++import { ContainersStrings as S } from '../brave_generated_resources_webui_strings.js'
++import type { SettingsWorkspaceContainersElement } from './workspace_containers.js'
++
++export function getHtml(this: SettingsWorkspaceContainersElement) {
++  return html`
++    <settings-section
++      id="workspace-containers"
++      page-title="${this.i18n(S.SETTINGS_WORKSPACE_TITLE)}"
++    >
++      <div class="cr-row first description">
++        ${this.i18n(S.SETTINGS_WORKSPACE_DESCRIPTION)}
++      </div>
++      <div class="cr-row description">
++        ${this.i18n(S.SETTINGS_WORKSPACE_ORDER_HINT)}
++      </div>
++      ${this.settings_ && !this.settings_.available
++        ? html` <div
++            class="cr-row error"
++            role="alert"
++          >
++            ${this.i18n(S.SETTINGS_WORKSPACE_UNAVAILABLE)}
++          </div>`
++        : nothing}
++      <div
++        class="list"
++        role="list"
++        aria-label="${this.i18n(S.SETTINGS_WORKSPACE_TITLE)}"
++      >
++        ${repeat(
++          this.settings_?.containers ?? [],
++          (item) => item.id,
++          (item) =>
++            html` <div
++              class="workspace"
++              role="listitem"
++              data-id="${item.id}"
++            >
++              <leo-icon
++                name="${this.iconName_(item.icon)}"
++                aria-hidden="true"
++              ></leo-icon>
++              <div class="label">
++                <div class="name">${item.name}</div>
++                ${item.pendingDeletion
++                  ? html`<div class="hint">
++                      ${this.i18n(S.SETTINGS_WORKSPACE_PENDING)}
++                    </div>`
++                  : nothing}
++                ${!item.pendingDeletion
++                && item.id === this.settings_?.activeContainerId
++                  ? html`<div class="hint">
++                      ${this.i18n(S.SETTINGS_WORKSPACE_ACTIVE)}
++                    </div>`
++                  : nothing}
++              </div>
++              <div class="actions">
++                <cr-icon-button
++                  iron-icon="arrow-up"
++                  class="icon-button"
++                  ?disabled="${this.moveDisabled_(item.id, -1)}"
++                  aria-label="${this.i18n(
++                    S.SETTINGS_WORKSPACE_MOVE_EARLIER,
++                    item.name,
++                  )}"
++                  title="${this.i18n(
++                    S.SETTINGS_WORKSPACE_MOVE_EARLIER,
++                    item.name,
++                  )}"
++                  @click="${this.onMoveEarlierClick_}"
++                ></cr-icon-button>
++                <cr-icon-button
++                  iron-icon="arrow-down"
++                  class="icon-button"
++                  ?disabled="${this.moveDisabled_(item.id, 1)}"
++                  aria-label="${this.i18n(
++                    S.SETTINGS_WORKSPACE_MOVE_LATER,
++                    item.name,
++                  )}"
++                  title="${this.i18n(
++                    S.SETTINGS_WORKSPACE_MOVE_LATER,
++                    item.name,
++                  )}"
++                  @click="${this.onMoveLaterClick_}"
++                ></cr-icon-button>
++                <cr-icon-button
++                  iron-icon="edit-pencil"
++                  class="icon-button"
++                  ?disabled="${this.disabled_() || item.pendingDeletion}"
++                  aria-label="${this.i18n(S.SETTINGS_WORKSPACE_EDIT)}"
++                  title="${this.i18n(S.SETTINGS_WORKSPACE_EDIT)}"
++                  @click="${this.onEditClick_}"
++                ></cr-icon-button>
++                <cr-icon-button
++                  iron-icon="trash"
++                  class="icon-button"
++                  ?disabled="${this.disabled_()}"
++                  aria-label="${this.i18n(
++                    item.pendingDeletion
++                      ? S.SETTINGS_WORKSPACE_RETRY
++                      : S.SETTINGS_WORKSPACE_DELETE,
++                  )}"
++                  title="${this.i18n(
++                    item.pendingDeletion
++                      ? S.SETTINGS_WORKSPACE_RETRY
++                      : S.SETTINGS_WORKSPACE_DELETE,
++                  )}"
++                  @click="${this.onConfirmDeleteClick_}"
++                ></cr-icon-button>
++              </div>
++            </div>`,
++        )}
++      </div>
++      <div class="cr-row">
++        <cr-button
++          ?disabled="${this.disabled_()}"
++          @click="${this.onAddClick_}"
++        >
++          ${this.i18n(S.SETTINGS_WORKSPACE_ADD)}</cr-button
++        >
++      </div>
++      ${this.error_
++        ? html`<div
++            class="cr-row error"
++            role="alert"
++          >
++            ${this.error_}
++          </div>`
++        : nothing}
++    </settings-section>
++    ${this.editing_
++      ? html` <cr-dialog
++          id="workspaceEditDialog"
++          show-on-attach
++          show-close-button
++          @close="${this.onDialogClose_}"
++        >
++          <div slot="title">
++            ${this.i18n(
++              this.editing_.id
++                ? S.SETTINGS_WORKSPACE_EDIT
++                : S.SETTINGS_WORKSPACE_ADD,
++            )}
++          </div>
++          <div slot="body">
++            <cr-input
++              id="workspaceName"
++              label="${this.i18n(S.SETTINGS_WORKSPACE_NAME)}"
++              .value="${this.editing_.name}"
++              ?disabled="${this.disabled_()}"
++              @input="${this.onNameInput_}"
++            ></cr-input>
++            <div class="icon-label">
++              ${this.i18n(S.SETTINGS_WORKSPACE_ICON)}
++            </div>
++            <div
++              class="icons"
++              role="group"
++              aria-label="${this.i18n(S.SETTINGS_WORKSPACE_ICON)}"
++            >
++              ${this.icons_.map(
++                (icon) =>
++                  html` <cr-icon-button
++                    class="icon-choice"
++                    data-icon="${icon.id}"
++                    iron-icon="${icon.name}"
++                    ?disabled="${this.disabled_()}"
++                    aria-pressed="${this.editing_!.icon === icon.id}"
++                    title="${this.i18n(icon.label)}"
++                    aria-label="${this.i18n(icon.label)}"
++                    @click="${this.onIconClick_}"
++                  ></cr-icon-button>`,
++              )}
++            </div>
++            ${this.error_
++              ? html`<div
++                  class="error"
++                  role="alert"
++                >
++                  ${this.error_}
++                </div>`
++              : nothing}
++          </div>
++          <div slot="button-container">
++            <cr-button
++              ?disabled="${this.pending_}"
++              @click="${this.onCancelClick_}"
++              >${this.i18n('cancel')}</cr-button
++            >
++            <cr-button
++              ?disabled="${this.disabled_() || !this.editing_.name.trim()}"
++              @click="${this.onSaveClick_}"
++              >${this.i18n('save')}</cr-button
++            >
++          </div>
++        </cr-dialog>`
++      : nothing}
++    ${this.deleting_
++      ? html` <cr-dialog
++          id="workspaceDeleteDialog"
++          show-on-attach
++          show-close-button
++          @close="${this.onDialogClose_}"
++        >
++          <div slot="title">${this.i18n(S.SETTINGS_WORKSPACE_DELETE)}</div>
++          <div slot="body">
++            ${this.i18n(
++              S.SETTINGS_WORKSPACE_DELETE_DESCRIPTION,
++              this.deleting_.name,
++            )}
++            ${this.error_
++              ? html`<div
++                  class="error"
++                  role="alert"
++                >
++                  ${this.error_}
++                </div>`
++              : nothing}
++          </div>
++          <div slot="button-container">
++            <cr-button
++              ?disabled="${this.pending_}"
++              @click="${this.onCancelClick_}"
++              >${this.i18n('cancel')}</cr-button
++            >
++            <cr-button
++              ?disabled="${this.disabled_()}"
++              @click="${this.onDeleteClick_}"
++              >${this.i18n('delete')}</cr-button
++            >
++          </div>
++        </cr-dialog>`
++      : nothing}
++  `
++}
+diff --git a/browser/resources/settings/brave_content_page/workspace_containers.ts b/browser/resources/settings/brave_content_page/workspace_containers.ts
+new file mode 100644
+index 000000000..350b37406
+--- /dev/null
++++ b/browser/resources/settings/brave_content_page/workspace_containers.ts
+@@ -0,0 +1,298 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++import '//resources/cr_elements/cr_button/cr_button.js'
++import '//resources/cr_elements/cr_dialog/cr_dialog.js'
++import '//resources/cr_elements/cr_input/cr_input.js'
++import '//resources/cr_elements/cr_icon_button/cr_icon_button.js'
++import '//resources/brave/leo.bundle.js'
++
++import { I18nMixinLit } from '//resources/cr_elements/i18n_mixin_lit.js'
++import { CrInputElement } from '//resources/cr_elements/cr_input/cr_input.js'
++import { CrLitElement } from '//resources/lit/v3_0/lit.rollup.js'
++import { ContainersStrings as S } from '../brave_generated_resources_webui_strings.js'
++import {
++  ContainerOperationError,
++  WorkspaceContainer,
++  WorkspaceSettings,
++} from '../containers.mojom-webui.js'
++import { ContainersSettingsHandlerBrowserProxy } from './containers_browser_proxy.js'
++import { getCss } from './workspace_containers.css.js'
++import { getHtml } from './workspace_containers.html.js'
++
++export const workspaceIcons = [
++  { id: 'home', name: 'container-personal', label: 'frankenWorkspaceIconHome' },
++  { id: 'work', name: 'container-work', label: 'frankenWorkspaceIconWork' },
++  {
++    id: 'banking',
++    name: 'container-banking',
++    label: 'frankenWorkspaceIconBanking',
++  },
++  {
++    id: 'calendar',
++    name: 'container-events',
++    label: 'frankenWorkspaceIconCalendar',
++  },
++  {
++    id: 'messaging',
++    name: 'container-messaging',
++    label: 'frankenWorkspaceIconMessaging',
++  },
++  {
++    id: 'school',
++    name: 'container-school',
++    label: 'frankenWorkspaceIconSchool',
++  },
++  {
++    id: 'shopping',
++    name: 'container-shopping',
++    label: 'frankenWorkspaceIconShopping',
++  },
++  {
++    id: 'social',
++    name: 'container-social',
++    label: 'frankenWorkspaceIconSocial',
++  },
++  { id: 'star', name: 'container-star', label: 'frankenWorkspaceIconStar' },
++  {
++    id: 'travel',
++    name: 'container-travel',
++    label: 'frankenWorkspaceIconTravel',
++  },
++  {
++    id: 'private',
++    name: 'container-private',
++    label: 'frankenWorkspaceIconPrivate',
++  },
++  { id: 'code', name: 'code', label: 'frankenWorkspaceIconCode' },
++  { id: 'folder', name: 'folder', label: 'frankenWorkspaceIconFolder' },
++  { id: 'heart', name: 'heart-outline', label: 'frankenWorkspaceIconHeart' },
++  { id: 'rocket', name: 'rocket', label: 'frankenWorkspaceIconRocket' },
++]
++
++export class SettingsWorkspaceContainersElement extends I18nMixinLit(
++  CrLitElement,
++) {
++  static get is() {
++    return 'settings-workspace-containers'
++  }
++  static override get styles() {
++    return getCss()
++  }
++  override render() {
++    return getHtml.bind(this)()
++  }
++
++  static override get properties() {
++    return {
++      settings_: { type: Object },
++      editing_: { type: Object },
++      deleting_: { type: Object },
++      pending_: { type: Boolean },
++      error_: { type: String },
++    }
++  }
++
++  accessor settings_: WorkspaceSettings | undefined
++  accessor editing_: WorkspaceContainer | undefined
++  accessor deleting_: WorkspaceContainer | undefined
++  accessor pending_ = false
++  accessor error_ = ''
++  readonly icons_ = workspaceIcons
++  private proxy_ = ContainersSettingsHandlerBrowserProxy.getInstance()
++  private listener_: number | undefined
++  private revision_ = 0
++
++  override connectedCallback() {
++    super.connectedCallback()
++    this.listener_ =
++      this.proxy_.callbackRouter.onWorkspaceSettingsChanged.addListener(
++        (settings: WorkspaceSettings) => this.updateSettings_(settings),
++      )
++    void this.refresh_()
++  }
++
++  override disconnectedCallback() {
++    super.disconnectedCallback()
++    if (this.listener_ !== undefined) {
++      this.proxy_.callbackRouter.removeListener(this.listener_)
++      this.listener_ = undefined
++    }
++    ++this.revision_
++  }
++
++  private updateSettings_(settings: WorkspaceSettings) {
++    ++this.revision_
++    this.settings_ = settings
++    if (
++      this.editing_?.id
++      && !settings.containers.some(
++        (c) => c.id === this.editing_!.id && !c.pendingDeletion,
++      )
++    ) {
++      this.editing_ = undefined
++    }
++    if (
++      this.deleting_
++      && !settings.containers.some((c) => c.id === this.deleting_!.id)
++    ) {
++      this.deleting_ = undefined
++    }
++  }
++
++  private async refresh_() {
++    const revision = this.revision_
++    try {
++      const { settings } = await this.proxy_.handler.getWorkspaceSettings()
++      if (this.isConnected && revision === this.revision_) {
++        this.updateSettings_(settings)
++      }
++    } catch {
++      this.error_ = this.i18n(S.SETTINGS_WORKSPACE_UNAVAILABLE)
++    }
++  }
++
++  disabled_() {
++    return !this.settings_?.available || this.settings_.busy || this.pending_
++  }
++  ready_() {
++    return this.settings_?.containers.filter((c) => !c.pendingDeletion) ?? []
++  }
++  iconName_(id: string) {
++    return workspaceIcons.find((icon) => icon.id === id)?.name ?? 'folder'
++  }
++
++  onAddClick_() {
++    if (this.disabled_()) return
++    this.error_ = ''
++    this.editing_ = { id: '', name: '', icon: 'folder', pendingDeletion: false }
++  }
++  private itemFromEvent_(event: Event) {
++    const id = (event.currentTarget as HTMLElement).closest<HTMLElement>(
++      '[data-id]',
++    )?.dataset['id']
++    return this.settings_?.containers.find((item) => item.id === id)
++  }
++  onEditClick_(event: Event) {
++    const item = this.itemFromEvent_(event)
++    if (!item || item.pendingDeletion || this.disabled_()) return
++    this.error_ = ''
++    this.editing_ = { ...item }
++  }
++  onConfirmDeleteClick_(event: Event) {
++    const item = this.itemFromEvent_(event)
++    if (!item || this.disabled_()) return
++    this.error_ = ''
++    this.deleting_ = { ...item }
++  }
++  onMoveEarlierClick_(event: Event) {
++    const item = this.itemFromEvent_(event)
++    if (item) void this.move_(item.id, -1)
++  }
++  onMoveLaterClick_(event: Event) {
++    const item = this.itemFromEvent_(event)
++    if (item) void this.move_(item.id, 1)
++  }
++  moveDisabled_(id: string, delta: number) {
++    const items = this.ready_()
++    const index = items.findIndex((item) => item.id === id)
++    return (
++      this.disabled_()
++      || index < 0
++      || index + delta < 0
++      || index + delta >= items.length
++    )
++  }
++  onCancelClick_() {
++    this.onDialogClose_()
++  }
++  onDialogClose_() {
++    this.editing_ = undefined
++    this.deleting_ = undefined
++  }
++  onNameInput_(event: InputEvent) {
++    if (this.editing_)
++      this.editing_ = {
++        ...this.editing_,
++        name: (event.target as CrInputElement).value,
++      }
++  }
++  onIconClick_(event: Event) {
++    const icon = (event.currentTarget as HTMLElement).dataset['icon']
++    if (this.editing_ && icon && !this.disabled_())
++      this.editing_ = { ...this.editing_, icon }
++  }
++
++  private async perform_(
++    operation: Promise<{ error: ContainerOperationError | null }>,
++  ) {
++    this.pending_ = true
++    this.error_ = ''
++    try {
++      const { error } = await operation
++      if (error !== null) {
++        this.error_ = this.i18n(
++          error === ContainerOperationError.kInvalidName
++            ? S.SETTINGS_WORKSPACE_INVALID_NAME
++            : error === ContainerOperationError.kBusy
++              ? S.SETTINGS_WORKSPACE_BUSY
++              : error === ContainerOperationError.kUnavailable
++                ? S.SETTINGS_WORKSPACE_UNAVAILABLE
++                : S.SETTINGS_WORKSPACE_ERROR,
++        )
++        return false
++      }
++      return true
++    } catch {
++      this.error_ = this.i18n(S.SETTINGS_WORKSPACE_UNAVAILABLE)
++      return false
++    } finally {
++      this.pending_ = false
++      await this.refresh_()
++    }
++  }
++
++  async onSaveClick_() {
++    if (!this.editing_ || this.disabled_() || !this.editing_.name.trim()) return
++    const { id, name, icon } = this.editing_
++    if (
++      await this.perform_(
++        id
++          ? this.proxy_.handler.updateWorkspace(id, name, icon)
++          : this.proxy_.handler.createWorkspace(name, icon),
++      )
++    )
++      this.editing_ = undefined
++  }
++  async onDeleteClick_() {
++    if (!this.deleting_ || this.disabled_()) return
++    if (
++      await this.perform_(
++        this.proxy_.handler.deleteWorkspace(this.deleting_.id),
++      )
++    )
++      this.deleting_ = undefined
++  }
++  async move_(id: string, delta: number) {
++    if (this.disabled_()) return
++    const ids = this.ready_().map((c) => c.id)
++    const from = ids.indexOf(id),
++      to = from + delta
++    if (from < 0 || to < 0 || to >= ids.length) return
++    const [moved] = ids.splice(from, 1)
++    ids.splice(to, 0, moved)
++    await this.perform_(this.proxy_.handler.reorderWorkspaces(ids))
++  }
++}
++
++declare global {
++  interface HTMLElementTagNameMap {
++    'settings-workspace-containers': SettingsWorkspaceContainersElement
++  }
++}
++customElements.define(
++  SettingsWorkspaceContainersElement.is,
++  SettingsWorkspaceContainersElement,
++)
+diff --git a/browser/resources/settings/sources.gni b/browser/resources/settings/sources.gni
+index 6e8d1ef75..cd68ce1c0 100644
+--- a/browser/resources/settings/sources.gni
++++ b/browser/resources/settings/sources.gni
+@@ -289,11 +289,14 @@ if (enable_containers) {
+     "brave_content_page/containers_icon.ts",
+     "brave_content_page/containers.html.ts",
+     "brave_content_page/containers.ts",
++    "brave_content_page/workspace_containers.ts",
++    "brave_content_page/workspace_containers.html.ts",
+     "brave_content_page/drag_reorder_mixin.ts",
+   ]
+   brave_settings_local_css_files += [
+     "brave_content_page/containers_background_chip.css",
+     "brave_content_page/containers.css",
++    "brave_content_page/workspace_containers.css",
+     "brave_content_page/containers_icon.css",
+   ]
+   brave_settings_mojo_files_deps +=
+diff --git a/browser/ui/BUILD.gn b/browser/ui/BUILD.gn
+index 2452fc1df..6cf22197c 100644
+--- a/browser/ui/BUILD.gn
++++ b/browser/ui/BUILD.gn
+@@ -1592,6 +1592,7 @@ source_set("ui") {
+   if (enable_containers) {
+     deps += [
+       "//brave/browser/containers",
++      "//brave/browser/frankenbrowser:workspaces",
+       "//brave/browser/ui/containers",
+       "//brave/browser/ui/tabs:tabs_public",
+       "//brave/browser/ui/views/page_action",
+diff --git a/browser/ui/webui/brave_settings_ui.cc b/browser/ui/webui/brave_settings_ui.cc
+index 61f814134..091400e68 100644
+--- a/browser/ui/webui/brave_settings_ui.cc
++++ b/browser/ui/webui/brave_settings_ui.cc
+@@ -121,8 +121,11 @@
+ #endif
+ 
+ #if BUILDFLAG(ENABLE_CONTAINERS)
++#include "brave/browser/frankenbrowser/workspace_service_factory.h"
+ #include "brave/components/containers/core/browser/containers_settings_handler.h"
+ #include "brave/components/containers/core/common/features.h"
++#include "brave/components/frankenbrowser/workspaces/features.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_service.h"
+ #endif
+ #if BUILDFLAG(ENABLE_TRAFFIC_CONTROL)
+ #include "brave/components/traffic_control/core/browser/traffic_control_settings_handler.h"
+@@ -441,9 +444,17 @@ void BraveSettingsUI::BindInterface(
+   if (!base::FeatureList::IsEnabled(containers::features::kContainers)) {
+     return;
+   }
++  base::WeakPtr<frankenbrowser::WorkspaceService> workspaces;
++  if (base::FeatureList::IsEnabled(frankenbrowser::kIsolatedWorkspaces)) {
++    if (auto* service = frankenbrowser::WorkspaceServiceFactory::GetForProfile(
++            Profile::FromWebUI(web_ui()))) {
++      workspaces = service->GetWeakPtr();
++    }
++  }
+   auto handler = std::make_unique<containers::ContainersSettingsHandler>(
+       user_prefs::UserPrefs::Get(
+-          web_ui()->GetWebContents()->GetBrowserContext()));
++          web_ui()->GetWebContents()->GetBrowserContext()),
++      workspaces);
+   MakeOwnedReceiver(std::move(handler), std::move(pending_receiver));
+ }
+ #endif  // BUILDFLAG(ENABLE_CONTAINERS)
+diff --git a/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc b/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
+index 17cab4888..cb8f9bbfb 100644
+--- a/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
++++ b/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
+@@ -31,6 +31,7 @@
+ #include "brave/components/constants/webui_url_constants.h"
+ #include "brave/components/containers/buildflags/buildflags.h"
+ #include "brave/components/email_aliases/buildflags/buildflags.h"
++#include "brave/components/frankenbrowser/workspaces/features.h"
+ #include "brave/components/local_ai/buildflags/buildflags.h"
+ #include "brave/components/playlist/core/common/buildflags/buildflags.h"
+ #include "brave/components/psst/buildflags/buildflags.h"
+@@ -1275,6 +1276,26 @@ void BraveAddCommonStrings(content::WebUIDataSource* html_source,
+ 
+ #if BUILDFLAG(ENABLE_CONTAINERS)
+   html_source->AddLocalizedStrings(webui::kContainersStrings);
++  html_source->AddBoolean(
++      "frankenbrowserWorkspacesEnabled",
++      base::FeatureList::IsEnabled(frankenbrowser::kIsolatedWorkspaces));
++  html_source->AddLocalizedStrings({
++      {"frankenWorkspaceIconHome", IDS_FRANKEN_WORKSPACE_ICON_HOME},
++      {"frankenWorkspaceIconWork", IDS_FRANKEN_WORKSPACE_ICON_WORK},
++      {"frankenWorkspaceIconBanking", IDS_FRANKEN_WORKSPACE_ICON_BANKING},
++      {"frankenWorkspaceIconCalendar", IDS_FRANKEN_WORKSPACE_ICON_CALENDAR},
++      {"frankenWorkspaceIconMessaging", IDS_FRANKEN_WORKSPACE_ICON_MESSAGING},
++      {"frankenWorkspaceIconSchool", IDS_FRANKEN_WORKSPACE_ICON_SCHOOL},
++      {"frankenWorkspaceIconShopping", IDS_FRANKEN_WORKSPACE_ICON_SHOPPING},
++      {"frankenWorkspaceIconSocial", IDS_FRANKEN_WORKSPACE_ICON_SOCIAL},
++      {"frankenWorkspaceIconStar", IDS_FRANKEN_WORKSPACE_ICON_STAR},
++      {"frankenWorkspaceIconTravel", IDS_FRANKEN_WORKSPACE_ICON_TRAVEL},
++      {"frankenWorkspaceIconPrivate", IDS_FRANKEN_WORKSPACE_ICON_PRIVATE},
++      {"frankenWorkspaceIconCode", IDS_FRANKEN_WORKSPACE_ICON_CODE},
++      {"frankenWorkspaceIconFolder", IDS_FRANKEN_WORKSPACE_ICON_FOLDER},
++      {"frankenWorkspaceIconHeart", IDS_FRANKEN_WORKSPACE_ICON_HEART},
++      {"frankenWorkspaceIconRocket", IDS_FRANKEN_WORKSPACE_ICON_ROCKET},
++  });
+   html_source->AddString("containersLearnMoreURL", kContainersLearnMoreURL);
+ #endif  // BUILDFLAG(ENABLE_CONTAINERS)
+ #if BUILDFLAG(ENABLE_TRAFFIC_CONTROL)
+diff --git a/components/containers/core/browser/BUILD.gn b/components/containers/core/browser/BUILD.gn
+index fab913975..8a10ed375 100644
+--- a/components/containers/core/browser/BUILD.gn
++++ b/components/containers/core/browser/BUILD.gn
+@@ -49,6 +49,7 @@ static_library("browser") {
+     "//brave/components/containers/core/common",
+     "//brave/components/frankenbrowser/workspaces:features",
+     "//brave/components/frankenbrowser/workspaces:prefs",
++    "//brave/components/frankenbrowser/workspaces:service",
+     "//brave/components/resources:strings",
+     "//brave/third_party/bip39wally-core-native:bip39wally-core",
+     "//brave/ui/color:nala_color_id",
+@@ -91,6 +92,7 @@ source_set("unit_tests") {
+     "command_line_container_unittest.cc",
+     "containers_service_unittest.cc",
+     "containers_settings_handler_unittest.cc",
++    "workspace_settings_handler_unittest.cc",
+     "default_containers_list_unittest.cc",
+     "prefs_unittest.cc",
+     "temporary_container_unittest.cc",
+@@ -104,6 +106,7 @@ source_set("unit_tests") {
+     "//brave/components/containers/core/common",
+     "//brave/components/frankenbrowser/workspaces:features",
+     "//brave/components/frankenbrowser/workspaces:prefs",
++    "//brave/components/frankenbrowser/workspaces:service",
+     "//brave/ui/color:nala_color_id",
+     "//components/sync_preferences:test_support",
+     "//mojo/public/cpp/bindings",
+diff --git a/components/containers/core/browser/containers_settings_handler.cc b/components/containers/core/browser/containers_settings_handler.cc
+index 6e1f6d746..8c97cfaca 100644
+--- a/components/containers/core/browser/containers_settings_handler.cc
++++ b/components/containers/core/browser/containers_settings_handler.cc
+@@ -8,9 +8,12 @@
+ #include <algorithm>
+ #include <utility>
+ 
++#include "base/feature_list.h"
+ #include "base/uuid.h"
+ #include "brave/components/containers/core/browser/pref_names.h"
+ #include "brave/components/containers/core/browser/prefs.h"
++#include "brave/components/frankenbrowser/workspaces/features.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_service.h"
+ #include "components/prefs/pref_service.h"
+ #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
+ #include "third_party/re2/src/re2/re2.h"
+@@ -34,10 +37,26 @@ bool IsBackgroundColorValid(SkColor color) {
+   return SkColorGetA(color) == SK_AlphaOPAQUE;
+ }
+ 
++bool WorkspaceMode() {
++  return base::FeatureList::IsEnabled(frankenbrowser::kIsolatedWorkspaces);
++}
++
++std::vector<mojom::ContainerPtr> WorkspaceContainers(
++    const mojom::WorkspaceSettings& settings) {
++  std::vector<mojom::ContainerPtr> containers;
++  for (const auto& workspace : settings.containers) {
++    containers.push_back(mojom::Container::New(
++        workspace->id, workspace->name, mojom::Icon::kDefault, SK_ColorBLUE));
++  }
++  return containers;
++}
++
+ }  // namespace
+ 
+-ContainersSettingsHandler::ContainersSettingsHandler(PrefService* prefs)
+-    : prefs_(prefs) {
++ContainersSettingsHandler::ContainersSettingsHandler(
++    PrefService* prefs,
++    base::WeakPtr<frankenbrowser::WorkspaceService> workspaces)
++    : workspaces_(std::move(workspaces)), prefs_(prefs) {
+   DCHECK(prefs_);
+   pref_change_registrar_.Init(prefs);
+   // Watch for external changes to containers list (e.g. sync, other windows)
+@@ -49,6 +68,11 @@ ContainersSettingsHandler::ContainersSettingsHandler(PrefService* prefs)
+       prefs::kNewTabTarget,
+       base::BindRepeating(&ContainersSettingsHandler::OnNewTabTargetChanged,
+                           base::Unretained(this)));
++  if (WorkspaceMode() && workspaces_) {
++    workspace_subscription_ = workspaces_->Observe(
++        base::BindRepeating(&ContainersSettingsHandler::OnWorkspaceChanged,
++                            base::Unretained(this)));
++  }
+ }
+ 
+ ContainersSettingsHandler::~ContainersSettingsHandler() {}
+@@ -60,11 +84,20 @@ void ContainersSettingsHandler::BindUI(
+ }
+ 
+ void ContainersSettingsHandler::GetContainers(GetContainersCallback callback) {
++  if (WorkspaceMode()) {
++    auto settings = WorkspaceSettings();
++    std::move(callback).Run(WorkspaceContainers(*settings));
++    return;
++  }
+   std::move(callback).Run(GetContainersFromPrefs(*prefs_));
+ }
+ 
+ void ContainersSettingsHandler::AddContainer(mojom::ContainerPtr container,
+                                              AddContainerCallback callback) {
++  if (WorkspaceMode()) {
++    std::move(callback).Run(mojom::ContainerOperationError::kWorkspaceManaged);
++    return;
++  }
+   if (!container->id.empty()) {
+     std::move(callback).Run(mojom::ContainerOperationError::kIdShouldBeEmpty);
+     return;
+@@ -85,6 +118,10 @@ void ContainersSettingsHandler::AddContainer(mojom::ContainerPtr container,
+ void ContainersSettingsHandler::UpdateContainer(
+     mojom::ContainerPtr container,
+     UpdateContainerCallback callback) {
++  if (WorkspaceMode()) {
++    std::move(callback).Run(mojom::ContainerOperationError::kWorkspaceManaged);
++    return;
++  }
+   if (container->id.empty()) {
+     std::move(callback).Run(mojom::ContainerOperationError::kIdShouldBeSet);
+     return;
+@@ -109,6 +146,10 @@ void ContainersSettingsHandler::UpdateContainer(
+ void ContainersSettingsHandler::RemoveContainer(
+     const std::string& id,
+     RemoveContainerCallback callback) {
++  if (WorkspaceMode()) {
++    std::move(callback).Run(mojom::ContainerOperationError::kWorkspaceManaged);
++    return;
++  }
+   if (id.empty()) {
+     std::move(callback).Run(mojom::ContainerOperationError::kIdShouldBeSet);
+     return;
+@@ -130,6 +171,10 @@ void ContainersSettingsHandler::RemoveContainer(
+ void ContainersSettingsHandler::ReorderContainers(
+     const std::vector<std::string>& ordered_ids,
+     ReorderContainersCallback callback) {
++  if (WorkspaceMode()) {
++    std::move(callback).Run(mojom::ContainerOperationError::kWorkspaceManaged);
++    return;
++  }
+   auto containers = GetContainersFromPrefs(*prefs_);
+   if (ordered_ids.size() != containers.size()) {
+     std::move(callback).Run(mojom::ContainerOperationError::kNotFound);
+@@ -164,12 +209,24 @@ void ContainersSettingsHandler::ReorderContainers(
+ 
+ void ContainersSettingsHandler::GetNewTabTarget(
+     GetNewTabTargetCallback callback) {
++  if (WorkspaceMode()) {
++    auto settings = WorkspaceSettings();
++    std::move(callback).Run(settings->active_container_id.empty()
++                                ? nullptr
++                                : mojom::NewTabTarget::NewContainerId(
++                                      settings->active_container_id));
++    return;
++  }
+   std::move(callback).Run(GetNewTabTargetFromPrefs(*prefs_));
+ }
+ 
+ void ContainersSettingsHandler::SetNewTabTarget(
+     mojom::NewTabTargetPtr target,
+     SetNewTabTargetCallback callback) {
++  if (WorkspaceMode()) {
++    std::move(callback).Run(mojom::ContainerOperationError::kWorkspaceManaged);
++    return;
++  }
+   if (target && target->is_container_id() &&
+       !GetContainerFromPrefs(*prefs_, target->get_container_id())) {
+     std::move(callback).Run(mojom::ContainerOperationError::kNotFound);
+@@ -200,15 +257,170 @@ ContainersSettingsHandler::ValidateEditableContainerProperties(
+ 
+ void ContainersSettingsHandler::OnContainersChanged() {
+   // Notify UI about container list changes (from this window or others).
+-  if (ui_) {
++  if (ui_ && !WorkspaceMode()) {
+     ui_->OnContainersChanged(GetContainersFromPrefs(*prefs_));
+   }
+ }
+ 
+ void ContainersSettingsHandler::OnNewTabTargetChanged() {
+-  if (ui_) {
++  if (ui_ && !WorkspaceMode()) {
+     ui_->OnNewTabTargetChanged(GetNewTabTargetFromPrefs(*prefs_));
+   }
+ }
+ 
++mojom::WorkspaceSettingsPtr ContainersSettingsHandler::WorkspaceSettings()
++    const {
++  auto result = mojom::WorkspaceSettings::New();
++  result->available =
++      WorkspaceMode() && workspaces_ && workspaces_->available();
++  if (!result->available) {
++    return result;
++  }
++  result->busy = workspaces_->busy();
++  if (const auto* active = workspaces_->model().active()) {
++    result->active_container_id = active->container_id;
++  }
++  for (const auto& workspace : workspaces_->model().snapshot().workspaces) {
++    if (workspace.state != frankenbrowser::WorkspaceState::kDeleted) {
++      result->containers.push_back(mojom::WorkspaceContainer::New(
++          workspace.container_id, workspace.name, workspace.icon,
++          workspace.state != frankenbrowser::WorkspaceState::kReady));
++    }
++  }
++  return result;
++}
++
++void ContainersSettingsHandler::GetWorkspaceSettings(
++    GetWorkspaceSettingsCallback callback) {
++  std::move(callback).Run(WorkspaceSettings());
++}
++
++void ContainersSettingsHandler::OnWorkspaceChanged() {
++  if (ui_) {
++    auto settings = WorkspaceSettings();
++    // Other settings clients, including traffic rules, share these identities.
++    ui_->OnContainersChanged(WorkspaceContainers(*settings));
++    ui_->OnNewTabTargetChanged(settings->active_container_id.empty()
++                                  ? nullptr
++                                  : mojom::NewTabTarget::NewContainerId(
++                                        settings->active_container_id));
++    ui_->OnWorkspaceSettingsChanged(std::move(settings));
++  }
++}
++
++std::optional<mojom::ContainerOperationError>
++ContainersSettingsHandler::WorkspaceError() const {
++  if (!WorkspaceMode() || !workspaces_ || !workspaces_->available()) {
++    return mojom::ContainerOperationError::kUnavailable;
++  }
++  if (workspaces_->busy()) {
++    return mojom::ContainerOperationError::kBusy;
++  }
++  return std::nullopt;
++}
++
++const frankenbrowser::Workspace* ContainersSettingsHandler::FindWorkspace(
++    const std::string& container_id) const {
++  if (workspaces_ && workspaces_->available()) {
++    for (const auto& workspace : workspaces_->model().snapshot().workspaces) {
++      if (workspace.container_id == container_id &&
++          workspace.state != frankenbrowser::WorkspaceState::kDeleted) {
++        return &workspace;
++      }
++    }
++  }
++  return nullptr;
++}
++
++void ContainersSettingsHandler::CreateWorkspace(
++    const std::string& name,
++    const std::string& icon,
++    CreateWorkspaceCallback callback) {
++  if (auto error = WorkspaceError()) {
++    std::move(callback).Run(error);
++  } else if (!IsContainerNameValid(name)) {
++    std::move(callback).Run(mojom::ContainerOperationError::kInvalidName);
++  } else if (!frankenbrowser::IsValidWorkspaceIcon(icon)) {
++    std::move(callback).Run(mojom::ContainerOperationError::kInvalidIcon);
++  } else {
++    std::move(callback).Run(
++        workspaces_->Create(name, icon)
++            ? std::nullopt
++            : std::optional(mojom::ContainerOperationError::kOperationFailed));
++  }
++}
++
++void ContainersSettingsHandler::UpdateWorkspace(
++    const std::string& container_id,
++    const std::string& name,
++    const std::string& icon,
++    UpdateWorkspaceCallback callback) {
++  if (auto error = WorkspaceError()) {
++    std::move(callback).Run(error);
++    return;
++  }
++  const auto* workspace = FindWorkspace(container_id);
++  if (!workspace ||
++      workspace->state != frankenbrowser::WorkspaceState::kReady) {
++    std::move(callback).Run(mojom::ContainerOperationError::kNotFound);
++  } else if (!IsContainerNameValid(name)) {
++    std::move(callback).Run(mojom::ContainerOperationError::kInvalidName);
++  } else if (!frankenbrowser::IsValidWorkspaceIcon(icon)) {
++    std::move(callback).Run(mojom::ContainerOperationError::kInvalidIcon);
++  } else {
++    const auto id = workspace->id;
++    std::move(callback).Run(
++        workspaces_->Edit(id, name, icon)
++            ? std::nullopt
++            : std::optional(mojom::ContainerOperationError::kOperationFailed));
++  }
++}
++
++void ContainersSettingsHandler::DeleteWorkspace(
++    const std::string& container_id,
++    DeleteWorkspaceCallback callback) {
++  if (auto error = WorkspaceError()) {
++    std::move(callback).Run(error);
++    return;
++  }
++  const auto* workspace = FindWorkspace(container_id);
++  if (!workspace) {
++    std::move(callback).Run(mojom::ContainerOperationError::kNotFound);
++    return;
++  }
++  workspaces_->Delete(
++      workspace->id,
++      base::BindOnce(
++          [](DeleteWorkspaceCallback callback, bool success) {
++            std::move(callback).Run(
++                success
++                    ? std::nullopt
++                    : std::optional(
++                          mojom::ContainerOperationError::kOperationFailed));
++          },
++          std::move(callback)));
++}
++
++void ContainersSettingsHandler::ReorderWorkspaces(
++    const std::vector<std::string>& container_ids,
++    ReorderWorkspacesCallback callback) {
++  if (auto error = WorkspaceError()) {
++    std::move(callback).Run(error);
++    return;
++  }
++  std::vector<std::string> ids;
++  for (const auto& container_id : container_ids) {
++    const auto* workspace = FindWorkspace(container_id);
++    if (!workspace) {
++      std::move(callback).Run(mojom::ContainerOperationError::kNotFound);
++      return;
++    }
++    ids.push_back(workspace->id);
++  }
++  std::move(callback).Run(
++      workspaces_->Reorder(ids)
++          ? std::nullopt
++          : std::optional(mojom::ContainerOperationError::kOperationFailed));
++}
++
+ }  // namespace containers
+diff --git a/components/containers/core/browser/containers_settings_handler.h b/components/containers/core/browser/containers_settings_handler.h
+index 701b10f33..5fe3937ac 100644
+--- a/components/containers/core/browser/containers_settings_handler.h
++++ b/components/containers/core/browser/containers_settings_handler.h
+@@ -10,12 +10,18 @@
+ #include <string>
+ #include <vector>
+ 
++#include "base/callback_list.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "brave/components/containers/core/mojom/containers.mojom.h"
+ #include "components/prefs/pref_change_registrar.h"
+ #include "mojo/public/cpp/bindings/remote.h"
+ 
++namespace frankenbrowser {
++class WorkspaceService;
++struct Workspace;
++}  // namespace frankenbrowser
++
+ namespace containers {
+ 
+ // Handles container management operations from the settings UI. This class
+@@ -23,7 +29,9 @@ namespace containers {
+ // from settings UI and manages container data persistence through prefs.
+ class ContainersSettingsHandler : public mojom::ContainersSettingsHandler {
+  public:
+-  explicit ContainersSettingsHandler(PrefService* prefs);
++  explicit ContainersSettingsHandler(
++      PrefService* prefs,
++      base::WeakPtr<frankenbrowser::WorkspaceService> workspaces = {});
+   ~ContainersSettingsHandler() override;
+ 
+   ContainersSettingsHandler(const ContainersSettingsHandler&) = delete;
+@@ -54,6 +62,19 @@ class ContainersSettingsHandler : public mojom::ContainersSettingsHandler {
+   void SetNewTabTarget(mojom::NewTabTargetPtr target,
+                        SetNewTabTargetCallback callback) override;
+ 
++  void GetWorkspaceSettings(GetWorkspaceSettingsCallback callback) override;
++  void CreateWorkspace(const std::string& name,
++                       const std::string& icon,
++                       CreateWorkspaceCallback callback) override;
++  void UpdateWorkspace(const std::string& container_id,
++                       const std::string& name,
++                       const std::string& icon,
++                       UpdateWorkspaceCallback callback) override;
++  void DeleteWorkspace(const std::string& container_id,
++                       DeleteWorkspaceCallback callback) override;
++  void ReorderWorkspaces(const std::vector<std::string>& container_ids,
++                         ReorderWorkspacesCallback callback) override;
++
+   // Returns an error if the given container properties are invalid.
+   static std::optional<mojom::ContainerOperationError>
+   ValidateEditableContainerProperties(const mojom::ContainerPtr& container);
+@@ -63,6 +84,14 @@ class ContainersSettingsHandler : public mojom::ContainersSettingsHandler {
+   void OnContainersChanged();
+   // Called when the new-tab target in preferences changes.
+   void OnNewTabTargetChanged();
++  mojom::WorkspaceSettingsPtr WorkspaceSettings() const;
++  void OnWorkspaceChanged();
++  std::optional<mojom::ContainerOperationError> WorkspaceError() const;
++  const frankenbrowser::Workspace* FindWorkspace(
++      const std::string& container_id) const;
++
++  base::WeakPtr<frankenbrowser::WorkspaceService> workspaces_;
++  base::CallbackListSubscription workspace_subscription_;
+ 
+   // Interface to communicate with the settings page in the renderer.
+   mojo::Remote<mojom::ContainersSettingsUI> ui_;
+diff --git a/components/containers/core/browser/containers_settings_handler_unittest.cc b/components/containers/core/browser/containers_settings_handler_unittest.cc
+index 6a75628f9..5ffa8433c 100644
+--- a/components/containers/core/browser/containers_settings_handler_unittest.cc
++++ b/components/containers/core/browser/containers_settings_handler_unittest.cc
+@@ -19,6 +19,8 @@
+ #include "brave/components/containers/core/common/features.h"
+ #include "brave/components/containers/core/mojom/containers.mojom-data-view.h"
+ #include "brave/components/containers/core/mojom/containers.mojom.h"
++#include "brave/components/frankenbrowser/workspaces/features.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_service.h"
+ #include "components/sync_preferences/testing_pref_service_syncable.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+ #include "mojo/public/cpp/bindings/receiver.h"
+@@ -89,12 +91,25 @@ class MockContainersSettingsObserver : public mojom::ContainersSettingsUI {
+     return new_tab_target_changed_count_;
+   }
+ 
++  void OnWorkspaceSettingsChanged(
++      mojom::WorkspaceSettingsPtr settings) override {
++    workspace_settings_ = std::move(settings);
++    ++workspace_changes_;
++  }
++
++  const mojom::WorkspaceSettings& workspace_settings() const {
++    return *workspace_settings_;
++  }
++  int workspace_changes() const { return workspace_changes_; }
++
+  private:
+   mojo::Receiver<mojom::ContainersSettingsUI> receiver_{this};
+   std::vector<mojom::ContainerPtr> last_containers_;
+   int containers_changed_count_ = 0;
+   mojom::NewTabTargetPtr last_new_tab_target_;
+   int new_tab_target_changed_count_ = 0;
++  mojom::WorkspaceSettingsPtr workspace_settings_;
++  int workspace_changes_ = 0;
+ };
+ 
+ }  // namespace
+diff --git a/components/containers/core/browser/workspace_settings_handler_unittest.cc b/components/containers/core/browser/workspace_settings_handler_unittest.cc
+new file mode 100644
+index 000000000..e931c8df7
+--- /dev/null
++++ b/components/containers/core/browser/workspace_settings_handler_unittest.cc
+@@ -0,0 +1,258 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include <memory>
++#include <utility>
++
++#include "base/test/scoped_feature_list.h"
++#include "base/test/task_environment.h"
++#include "base/test/test_future.h"
++#include "brave/components/containers/core/browser/containers_settings_handler.h"
++#include "brave/components/containers/core/browser/pref_names.h"
++#include "brave/components/containers/core/browser/prefs.h"
++#include "brave/components/containers/core/browser/prefs_registration.h"
++#include "brave/components/containers/core/common/features.h"
++#include "brave/components/frankenbrowser/workspaces/features.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_prefs.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_service.h"
++#include "components/sync_preferences/testing_pref_service_syncable.h"
++#include "mojo/public/cpp/bindings/receiver.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace containers {
++namespace {
++using frankenbrowser::WorkspaceService;
++using frankenbrowser::WorkspaceState;
++using Error = mojom::ContainerOperationError;
++using Result = base::test::TestFuture<std::optional<Error>>;
++
++class Delegate : public WorkspaceService::Delegate {
++ public:
++  void CloseContainerContents(const std::string& id,
++                              WorkspaceService::Completion done) override {
++    close = std::move(done);
++    closed.SetValue(id);
++  }
++  void DeleteContainerStorage(const std::string& id,
++                              WorkspaceService::Completion done) override {
++    clear = std::move(done);
++    cleared.SetValue(id);
++  }
++  WorkspaceService::Completion close, clear;
++  base::test::TestFuture<std::string> closed, cleared;
++};
++
++class Observer : public mojom::ContainersSettingsUI {
++ public:
++  void OnContainersChanged(std::vector<mojom::ContainerPtr> value) override {
++    containers = std::move(value);
++  }
++  void OnNewTabTargetChanged(mojom::NewTabTargetPtr value) override {
++    new_tab_target = std::move(value);
++  }
++  void OnWorkspaceSettingsChanged(mojom::WorkspaceSettingsPtr info) override {
++    settings = std::move(info);
++    ++changes;
++  }
++  mojo::Receiver<mojom::ContainersSettingsUI> receiver{this};
++  mojom::WorkspaceSettingsPtr settings;
++  std::vector<mojom::ContainerPtr> containers;
++  mojom::NewTabTargetPtr new_tab_target;
++  int changes = 0;
++};
++
++class WorkspaceSettingsHandlerTest : public testing::Test {
++ protected:
++  void SetUp() override {
++    features_.InitWithFeatures(
++        {features::kContainers, frankenbrowser::kIsolatedWorkspaces}, {});
++    RegisterProfilePrefs(prefs_.registry());
++    auto delegate = std::make_unique<Delegate>();
++    delegate_ = delegate.get();
++    service_ = std::make_unique<WorkspaceService>(prefs_, std::move(delegate));
++    home_ = *service_->Create("Home", "home");
++    work_ = *service_->Create("Work", "work");
++    handler_ = std::make_unique<ContainersSettingsHandler>(
++        &prefs_, service_->GetWeakPtr());
++    handler_->BindUI(observer_.receiver.BindNewPipeAndPassRemote());
++  }
++  void TearDown() override {
++    handler_.reset();
++    delegate_ = nullptr;
++    service_->Shutdown();
++  }
++  mojom::WorkspaceSettingsPtr Settings() {
++    base::test::TestFuture<mojom::WorkspaceSettingsPtr> future;
++    handler_->GetWorkspaceSettings(future.GetCallback());
++    return future.Take();
++  }
++  std::string Container(const std::string& id) {
++    return service_->model().Find(id)->container_id;
++  }
++  base::test::ScopedFeatureList features_;
++  base::test::TaskEnvironment environment_;
++  sync_preferences::TestingPrefServiceSyncable prefs_;
++  std::unique_ptr<WorkspaceService> service_;
++  raw_ptr<Delegate> delegate_ = nullptr;
++  std::unique_ptr<ContainersSettingsHandler> handler_;
++  Observer observer_;
++  std::string home_, work_;
++};
++
++TEST_F(WorkspaceSettingsHandlerTest,
++       ListsRealContainersAndObservesOtherControls) {
++  const auto defaults = prefs_.GetList(prefs::kContainersList).Clone();
++  ASSERT_EQ(defaults.size(), 4u);
++  auto settings = Settings();
++  ASSERT_TRUE(settings->available);
++  ASSERT_EQ(settings->containers.size(), 2u);
++  EXPECT_EQ(settings->containers[0]->id, Container(home_));
++  EXPECT_NE(settings->containers[0]->id, home_);
++  EXPECT_EQ(settings->containers[0]->icon, "home");
++  EXPECT_EQ(settings->active_container_id, Container(home_));
++  const auto home_container = Container(home_);
++  ASSERT_TRUE(service_->Edit(home_, "Personal", "rocket"));
++  ASSERT_TRUE(service_->Activate(work_));
++  ASSERT_TRUE(service_->Move(work_, 0));
++  observer_.receiver.FlushForTesting();
++  ASSERT_TRUE(observer_.settings);
++  EXPECT_EQ(observer_.settings->containers[0]->id, Container(work_));
++  EXPECT_EQ(observer_.settings->containers[1]->name, "Personal");
++  EXPECT_EQ(observer_.settings->containers[1]->icon, "rocket");
++  EXPECT_EQ(Container(home_), home_container);
++  EXPECT_EQ(observer_.settings->active_container_id, Container(work_));
++  EXPECT_EQ(observer_.changes, 3);
++  ASSERT_EQ(observer_.containers.size(), 2u);
++  EXPECT_EQ(observer_.containers[1]->name, "Personal");
++  ASSERT_TRUE(observer_.new_tab_target);
++  EXPECT_EQ(observer_.new_tab_target->get_container_id(), Container(work_));
++  EXPECT_EQ(prefs_.GetList(prefs::kContainersList), defaults);
++  base::test::TestFuture<mojom::NewTabTargetPtr> target;
++  handler_->GetNewTabTarget(target.GetCallback());
++  ASSERT_TRUE(target.Get());
++  EXPECT_EQ(target.Get()->get_container_id(), Container(work_));
++  base::test::TestFuture<std::vector<mojom::ContainerPtr>> list;
++  handler_->GetContainers(list.GetCallback());
++  ASSERT_EQ(list.Get().size(), 2u);
++  EXPECT_EQ(list.Get()[0]->id, Container(work_));
++}
++
++TEST_F(WorkspaceSettingsHandlerTest,
++       CreatesEditsAndAtomicallyReordersRegistry) {
++  Result result;
++  handler_->CreateWorkspace("Study", "rocket", result.GetCallback());
++  ASSERT_EQ(result.Take(), std::nullopt);
++  auto settings = Settings();
++  ASSERT_EQ(settings->containers.size(), 3u);
++  const auto study_container = settings->containers[2]->id;
++  handler_->UpdateWorkspace(study_container, "Research", "code",
++                            result.GetCallback());
++  ASSERT_EQ(result.Take(), std::nullopt);
++  EXPECT_EQ(Settings()->containers[2]->name, "Research");
++  EXPECT_EQ(Settings()->containers[2]->icon, "code");
++  const std::vector<std::string> order = {Container(work_), study_container,
++                                          Container(home_)};
++  handler_->ReorderWorkspaces(order, result.GetCallback());
++  ASSERT_EQ(result.Take(), std::nullopt);
++  EXPECT_EQ(service_->model().AtIndex(0)->id, work_);
++  const auto saved = frankenbrowser::LoadWorkspacePrefs(prefs_);
++  ASSERT_TRUE(saved);
++  EXPECT_EQ(saved->workspaces[1].container_id, study_container);
++  const auto snapshot = service_->model().snapshot();
++  for (const auto& invalid : std::vector<std::vector<std::string>>{
++           {Container(home_)},
++           {Container(home_), Container(home_), study_container},
++           {Container(home_), Container(work_), "unknown"}}) {
++    handler_->ReorderWorkspaces(invalid, result.GetCallback());
++    EXPECT_TRUE(result.Take());
++    EXPECT_EQ(service_->model().snapshot(), snapshot);
++    EXPECT_EQ(*frankenbrowser::LoadWorkspacePrefs(prefs_), snapshot);
++  }
++  handler_->CreateWorkspace("   ", "home", result.GetCallback());
++  EXPECT_EQ(result.Take(), Error::kInvalidName);
++  handler_->CreateWorkspace("Bad icon", "unsupported", result.GetCallback());
++  EXPECT_EQ(result.Take(), Error::kInvalidIcon);
++  handler_->UpdateWorkspace(study_container, "Research", "bad",
++                            result.GetCallback());
++  EXPECT_EQ(result.Take(), Error::kInvalidIcon);
++  EXPECT_EQ(service_->model().snapshot(), snapshot);
++}
++
++TEST_F(WorkspaceSettingsHandlerTest, RejectsIndependentContainerMutations) {
++  const auto snapshot = prefs_.GetList(prefs::kContainersList).Clone();
++  Result result;
++  handler_->AddContainer(
++      mojom::Container::New("", "Other", mojom::Icon::kWork, SK_ColorRED),
++      result.GetCallback());
++  EXPECT_EQ(result.Take(), Error::kWorkspaceManaged);
++  handler_->UpdateContainer(
++      mojom::Container::New(Container(home_), "Other", mojom::Icon::kWork,
++                            SK_ColorRED),
++      result.GetCallback());
++  EXPECT_EQ(result.Take(), Error::kWorkspaceManaged);
++  handler_->RemoveContainer(Container(home_), result.GetCallback());
++  EXPECT_EQ(result.Take(), Error::kWorkspaceManaged);
++  handler_->ReorderContainers({}, result.GetCallback());
++  EXPECT_EQ(result.Take(), Error::kWorkspaceManaged);
++  handler_->SetNewTabTarget(nullptr, result.GetCallback());
++  EXPECT_EQ(result.Take(), Error::kWorkspaceManaged);
++  handler_->SetNewTabTarget(
++      mojom::NewTabTarget::NewContainerId(Container(work_)),
++      result.GetCallback());
++  EXPECT_EQ(result.Take(), Error::kWorkspaceManaged);
++  EXPECT_EQ(prefs_.GetList(prefs::kContainersList), snapshot);
++  EXPECT_EQ(service_->model().active()->id, home_);
++}
++
++TEST_F(WorkspaceSettingsHandlerTest, DeletionWaitsCancelsAndRetriesCleanup) {
++  const auto id = Container(work_);
++  Result deleted, other;
++  handler_->DeleteWorkspace(id, deleted.GetCallback());
++  EXPECT_EQ(delegate_->closed.Take(), id);
++  EXPECT_FALSE(deleted.IsReady());
++  EXPECT_TRUE(Settings()->busy);
++  handler_->CreateWorkspace("Blocked", "home", other.GetCallback());
++  EXPECT_EQ(other.Take(), Error::kBusy);
++  handler_->UpdateWorkspace(id, "Blocked", "home", other.GetCallback());
++  EXPECT_EQ(other.Take(), Error::kBusy);
++  handler_->ReorderWorkspaces({id, Container(home_)}, other.GetCallback());
++  EXPECT_EQ(other.Take(), Error::kBusy);
++  std::move(delegate_->close).Run(false);
++  EXPECT_EQ(deleted.Take(), Error::kOperationFailed);
++  EXPECT_EQ(service_->model().Find(work_)->state, WorkspaceState::kReady);
++  EXPECT_FALSE(Settings()->busy);
++  handler_->DeleteWorkspace(id, deleted.GetCallback());
++  EXPECT_EQ(delegate_->closed.Take(), id);
++  std::move(delegate_->close).Run(true);
++  EXPECT_EQ(delegate_->cleared.Take(), id);
++  EXPECT_FALSE(deleted.IsReady());
++  std::move(delegate_->clear).Run(false);
++  EXPECT_EQ(deleted.Take(), Error::kOperationFailed);
++  EXPECT_TRUE(Settings()->containers[1]->pending_deletion);
++  EXPECT_FALSE(Settings()->busy);
++  handler_->DeleteWorkspace(id, deleted.GetCallback());
++  EXPECT_EQ(delegate_->closed.Take(), id);
++  std::move(delegate_->close).Run(true);
++  EXPECT_EQ(delegate_->cleared.Take(), id);
++  std::move(delegate_->clear).Run(true);
++  EXPECT_EQ(deleted.Take(), std::nullopt);
++  ASSERT_EQ(Settings()->containers.size(), 1u);
++  EXPECT_EQ(Settings()->containers[0]->id, Container(home_));
++  EXPECT_EQ(service_->model().Find(work_)->state, WorkspaceState::kDeleted);
++}
++
++TEST_F(WorkspaceSettingsHandlerTest, UnavailableServiceFailsClosed) {
++  delegate_ = nullptr;
++  service_->Shutdown();
++  EXPECT_FALSE(Settings()->available);
++  EXPECT_TRUE(Settings()->containers.empty());
++  Result result;
++  handler_->CreateWorkspace("Other", "home", result.GetCallback());
++  EXPECT_EQ(result.Take(), Error::kUnavailable);
++  handler_->DeleteWorkspace(Container(home_), result.GetCallback());
++  EXPECT_EQ(result.Take(), Error::kUnavailable);
++}
++}  // namespace
++}  // namespace containers
+diff --git a/components/containers/core/mojom/containers.mojom b/components/containers/core/mojom/containers.mojom
+index 14557380f..5da5dc6ea 100644
+--- a/components/containers/core/mojom/containers.mojom
++++ b/components/containers/core/mojom/containers.mojom
+@@ -71,6 +71,26 @@ enum ContainerOperationError {
+   kInvalidBackgroundColor,
+   // The container was not found.
+   kNotFound,
++  // Independent container controls cannot change workspace-owned identities.
++  kWorkspaceManaged,
++  kUnavailable,
++  kBusy,
++  kOperationFailed,
++};
++
++// Workspace container IDs are the same IDs used for storage partitions.
++struct WorkspaceContainer {
++  string id;
++  string name;
++  string icon;
++  bool pending_deletion;
++};
++
++struct WorkspaceSettings {
++  bool available;
++  bool busy;
++  string active_container_id;
++  array<WorkspaceContainer> containers;
+ };
+ 
+ // Interface for settings UI -> browser communication. This interface allows the
+@@ -104,6 +124,14 @@ interface ContainersSettingsHandler {
+   // Sets where blank new tabs open; null means no container. A
+   // `container_id` target must name a container in the list.
+   SetNewTabTarget(NewTabTarget? target) => (ContainerOperationError? error);
++
++  GetWorkspaceSettings() => (WorkspaceSettings settings);
++  CreateWorkspace(string name, string icon) => (ContainerOperationError? error);
++  UpdateWorkspace(string container_id, string name, string icon) =>
++      (ContainerOperationError? error);
++  DeleteWorkspace(string container_id) => (ContainerOperationError? error);
++  ReorderWorkspaces(array<string> container_ids) =>
++      (ContainerOperationError? error);
+ };
+ 
+ // Interface for browser -> settings UI communication. This interface allows the
+@@ -116,4 +144,5 @@ interface ContainersSettingsUI {
+   OnContainersChanged(array<Container> containers);
+   // Called when the new-tab target changes (from this window or others).
+   OnNewTabTargetChanged(NewTabTarget? target);
++  OnWorkspaceSettingsChanged(WorkspaceSettings settings);
+ };
+diff --git a/components/frankenbrowser/workspaces/workspace_service.cc b/components/frankenbrowser/workspaces/workspace_service.cc
+index a8e727b21..c8085fd72 100644
+--- a/components/frankenbrowser/workspaces/workspace_service.cc
++++ b/components/frankenbrowser/workspaces/workspace_service.cc
+@@ -5,6 +5,7 @@
+ 
+ #include "brave/components/frankenbrowser/workspaces/workspace_service.h"
+ 
++#include <algorithm>
+ #include <utility>
+ 
+ #include "base/check.h"
+@@ -101,6 +102,39 @@ bool WorkspaceService::Persist() {
+   return true;
+ }
+ 
++bool WorkspaceService::Reorder(const std::vector<std::string>& ids) {
++  if (!available() || busy_) {
++    return false;
++  }
++  std::vector<Workspace> ordered;
++  for (const auto& id : ids) {
++    const auto* workspace = model_.Find(id);
++    if (!workspace || workspace->state != WorkspaceState::kReady ||
++        std::ranges::any_of(ordered,
++                            [&](const auto& item) { return item.id == id; })) {
++      return false;
++    }
++    ordered.push_back(*workspace);
++  }
++  auto snapshot = model_.snapshot();
++  if (static_cast<size_t>(std::ranges::count(
++          snapshot.workspaces, WorkspaceState::kReady, &Workspace::state)) !=
++      ordered.size()) {
++    return false;
++  }
++  size_t index = 0;
++  for (auto& workspace : snapshot.workspaces) {
++    if (workspace.state == WorkspaceState::kReady) {
++      workspace = std::move(ordered[index++]);
++    }
++  }
++  if (!model_.Restore(std::move(snapshot)) || !Persist()) {
++    return false;
++  }
++  observers_.Notify();
++  return true;
++}
++
+ std::optional<std::string> WorkspaceService::AddEssential(
+     std::string_view workspace_id,
+     std::string name,
+diff --git a/components/frankenbrowser/workspaces/workspace_service.h b/components/frankenbrowser/workspaces/workspace_service.h
+index 3224cec2b..71a425052 100644
+--- a/components/frankenbrowser/workspaces/workspace_service.h
++++ b/components/frankenbrowser/workspaces/workspace_service.h
+@@ -57,6 +57,7 @@ class WorkspaceService {
+   bool Activate(std::string_view id);
+   bool ActivateAtIndex(size_t index);
+   bool Move(std::string_view id, size_t index);
++  bool Reorder(const std::vector<std::string>& ids);
+   std::optional<std::string> AddEssential(std::string_view workspace_id,
+                                           std::string name,
+                                           std::string url);
+diff --git a/ui/webui/resources/BUILD.gn b/ui/webui/resources/BUILD.gn
+index da1863059..cbe1a88bd 100644
+--- a/ui/webui/resources/BUILD.gn
++++ b/ui/webui/resources/BUILD.gn
+@@ -340,6 +340,7 @@ leo_icons_sources = [
+   "hand-coins.svg",
+   "hand-raised.svg",
+   "hearts.svg",
++  "heart-outline.svg",
+   "help-outline.svg",
+   "history.svg",
+   "idea.svg",
+-- 
+2.56.0
+

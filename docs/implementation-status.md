@@ -46,6 +46,22 @@ The broader Zen interface remains ahead.
   Workspace row menus offer Move earlier / Move later; reordering preserves
   container identities, live tabs and selection. Missing positions do nothing;
   deleted and pending-deletion workspaces never consume a numbered position.
+- Settings → Content now shows the workspace-owned containers, names and icons
+  instead of Brave's independent default container list. Creation, editing,
+  deletion/retry and ordering use the same workspace service as the toolbar.
+  Order changes validate the complete set before one preference update. The
+  independent container toggles and new-tab target picker are hidden, and their
+  mutation endpoints reject changes while workspace mode is enabled. Other
+  settings clients receive live workspace container/active-target updates too.
+- Private windows retain native tab creation, numbered tab selection, navigation
+  and last-tab closing. They bypass workspace assignment and use their own
+  in-memory storage; explicit private destinations drop a regular workspace
+  partition before Chromium changes profiles. Workspace and Essentials controls
+  remain unavailable in private profiles.
+- DevTools frontends are recognized as browser-owned UI. Docked and undocked
+  tools can inspect regular and private tabs; undocked tools remain visible
+  across workspace switches. Website navigation still requires a ready workspace
+  identity in regular profiles.
 - Native tab layout and visibility, keyboard traversal, MRU cycling, open-tab
   search and omnibox open-tab results project the active workspace. Switching
   preserves live WebContents and remembers the selected tab per window/workspace.
@@ -95,9 +111,12 @@ Passed:
   controller, navigation adapters, native views, layout and tab-model overrides,
   search integrations and focused browser tests.
 - The custom Chromium patches apply cleanly to the pinned Chromium source.
-- 67 container tests, including registry-backed identities, retaining idle
+- 72 container tests, including registry-backed identities, retaining idle
   workspace storage and hiding independent container controls.
-- 24 focused native browser checks (including PRE_/restart pairs) for
+  Settings checks cover real container IDs, live changes from other controls,
+  persistent name/icon edits, atomic reorder validation, legacy mutation guards,
+  cancelled deletion, cleanup failure/retry, busy state and unavailable services.
+- 29 focused native browser checks (including PRE_/restart pairs) for
   automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.
@@ -117,6 +136,11 @@ Passed:
   while dormant tiles stay unloaded.
   Workspace selector checks verify icon-only buttons, full hover names, shortcut
   updates after reorder/rename, and native icon-choice callbacks.
+  Private-window checks exercise initial/new tabs, the plus button, Ctrl+T,
+  numbered tab selection, closing the last tab, HTTP redirects, no-loader commits
+  and cookie/partition isolation, including a private destination opened from a
+  regular workspace. DevTools checks load docked/undocked frontends for regular
+  and private targets and retain undocked visibility across workspace switches.
 - Complete component browser/test linking and a native desktop launch using the
   development launcher and a separate profile. The expected local test page
   loaded with the browser sandbox enabled.
@@ -136,6 +160,13 @@ Passed:
   Home cookie survived editing and restarting. Evidence is under
   `artifacts/workspace-icons-validation/`, with the verified component build log
   at `artifacts/workspace-icons-build-final.log`.
+- Native settings desktop checks exercised the new page with actual mouse and
+  keyboard input: create, edit name/icon, reorder, cancel/confirm deletion, legacy
+  endpoint rejection and live observer updates. Names/icons/order survived
+  restart; light and dark themes and accessible action/selection names were
+  inspected. Evidence is under
+  `artifacts/workspace-container-settings-validation/`; the complete final build
+  and focused-suite log is `artifacts/workspace-container-settings-verified.log`.
 - Live installation of Bitwarden 2026.10.2 through the normal Chrome Web Store
   permission prompt in a separate test profile, followed by its native popup
   loading successfully. Its update request redirected to Google's download
@@ -218,3 +249,8 @@ Releases 1 and 2 remain available. Release 3's local SHA256 is
 its implementation is `6ba40cd891814f98dd450b27205042bdd5709391`.
 It is the first published package with developer assertions disabled for
 Static/Release builds. The component development build retains upstream diagnostics.
+
+Workspace-managed settings and the private-window/DevTools fixes are newer than
+release 3 and are validated in the component development build. They require the
+next RPM update to reach installed packages; no new RPM was built or published
+for these changes.

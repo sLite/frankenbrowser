@@ -101,7 +101,7 @@ those separately. Do not apply the root `patches/` to Chromium directly.
 
 Confirm the resulting branch contains one commit per listed patch above the
 locked base and has no incomplete `git am` operation or unintended local edits.
-All 19 patches in the 2026-11-14 lock were checked against the pinned base using
+All 21 patches in the 2026-11-14 lock were checked against the pinned base using
 a temporary index and reproduced the recorded implementation's exact source
 tree. Reapplying with `git am` can produce different commit IDs because the
 committer metadata changes; that alone is not a reproduction failure. Do not
