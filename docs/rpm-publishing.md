@@ -49,7 +49,7 @@ pass `--source-lock` explicitly when publishing another checkout's artifact.
 ## Build a separately tested RPM configuration
 
 ```sh
-python3 build/linux/build-rpm.py --jobs 16
+python3 build/linux/build-rpm.py --jobs 12 --rpm-release 3
 ```
 
 The helper aligns the generated version files with Brave's package version using
@@ -58,7 +58,7 @@ packaging and `out/frankenbrowser-rpm`. It first builds the browser and focused
 workspace suites, waits for those tests, then builds
 `//chrome/installer/linux:stable_rpm`. Its output is
 `frankenbrowser-<version>-<release>.<architecture>.rpm` in that output directory.
-The release defaults to `1`; use `--rpm-release 2` for the current fork update
+The release defaults to `1`; use `--rpm-release 3` for the current fork update
 at Brave 1.102.8. The GN output filename and RPM spec receive the same release
 number, and the helper verifies the resulting package's version and release.
 For an official optimized configuration use `--configuration Release` and validate that
@@ -72,8 +72,8 @@ assertion. Reddit exposed this in Blink's inline text sizing cross-check
 (`inline_node.cc`, calculated widths 2901 vs. 2894). This changes the packaged
 assertion policy; it does not fix the underlying Blink sizing discrepancy.
 Production `CHECK`s remain enabled, and the `Component` development build keeps
-upstream assertion defaults. Existing installed RPMs require a rebuild and a new
-RPM release to receive this change.
+upstream assertion defaults. Release 1.102.8-3 is the first published RPM with
+this assertion policy; older installed packages receive it by upgrading.
 
 The component build in `out/frankenbrowser` is retained. The build helpers share
 the named `frankenbrowser-build` container and must run sequentially. Do not
@@ -81,8 +81,12 @@ launch this second build while the initial component build or its validation
 continuation is still active. A new non-component configuration requires
 substantial compilation even when the component build has finished.
 The first validated `Static` RPM build on this 32-thread, 32 GB workstation used
-16 compilation jobs. Choose concurrency from available memory when using another
-machine or sharing resources with other work.
+16 compilation jobs. The release-3 assertion-policy change required a broad
+rebuild; memory pressure required reducing concurrency, and it completed at
+12 jobs after the heaviest browser compilation. Use 12 as a starting point for
+broad rebuilds here, and choose concurrency from available memory when sharing
+resources or using another machine. Interrupted builds retain completed objects
+and can resume with a different `--jobs` value.
 
 The Linux package identity is `frankenbrowser`, its executable is
 `/opt/frankenbrowser/frankenbrowser`, and the command link is
@@ -125,7 +129,7 @@ Brave version, give it a new RPM Release through the pinned packaging pipeline.
 Never delete the previous published package to reuse an identity.
 
 ```sh
-python3 build/linux/build-rpm.py --jobs 16 --rpm-release 2
+python3 build/linux/build-rpm.py --jobs 12 --rpm-release 3
 ```
 
 Increment again for another changed artifact at this Brave version. A new Brave

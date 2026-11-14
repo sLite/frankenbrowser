@@ -3,8 +3,8 @@
 Frankenbrowser now has a native Brave implementation of isolated workspaces,
 behind the `FrankenbrowserWorkspaces` development feature. This is an experimental
 browser fork. Linux component and non-component builds, focused native integration
-tests and sandboxed desktop checks passed. RPM 1.102.8-2 upgraded the previous
-release and passed installed workspace/Essentials checks in an isolated openSUSE
+tests and sandboxed desktop checks passed. RPM 1.102.8-3 upgraded release 2
+and passed installed workspace/icon/Essentials checks in an isolated openSUSE
 Tumbleweed container on 2026-11-14.
 The broader Zen interface remains ahead.
 
@@ -165,6 +165,17 @@ Passed:
   the wider workspace popup and removal of the redundant footer menu. Evidence
   is under `artifacts/rpm-release-2-validation/`, with the complete build log at
   `artifacts/rpm-release-2-build.log`.
+- Release 3 passed the same non-component suites and a real upgrade from
+  1.102.8-2. The installed browser saved House/Rocket workspace icons, displayed
+  the full workspace name and numbered shortcut on hover, and retained icons,
+  Essentials and separate login identities across restart. Namespace and seccomp
+  sandboxing remained enabled. Evidence is under
+  `artifacts/rpm-release-3-validation/`; the final build segment is
+  `artifacts/rpm-release-3-build-final.log`.
+  Generated flags, Blink compiler definitions and the resulting binary confirmed
+  developer assertions were disabled for this package while production `CHECK`s
+  remained present. This removes the fatal developer text-sizing cross-check
+  reported on Reddit; the underlying Blink sizing discrepancy remains unresolved.
 
 Initial runtime validation exposed and fixed late workspace-factory registration,
 missing blank-tab partitions and loss of the partition during WebUI restoration.
@@ -200,13 +211,10 @@ directory; `--profile` retains separate test directories under `profiles/`.
 Existing profiles are not migrated automatically. The feature is disabled by
 default in ordinary upstream Brave launches.
 
-Essentials and the latest workspace UI are included in validated RPM 1.102.8-2,
+Essentials and the workspace icon picker are included in validated RPM 1.102.8-3,
 published to the configured Gitea registry with remote header/payload verification.
-The original release 1 remains available. Release 2's local SHA256 is
-`213e47b86bbb8d9b4a77774a5bbb1434e8a770364724669c4aed3501e640c79b`;
-its implementation is `4946ef6faac4ca30add2046cbbac796f55eb5088`.
-
-The workspace icon picker is newer than that RPM and is available in the current
-component development build. The packaging helper also now disables developer
-assertions for Static/Release packages; release 2 predates that change. Both need
-a new RPM build/release before they reach installed packages.
+Releases 1 and 2 remain available. Release 3's local SHA256 is
+`3d1e8051691e646abca156cb7786c9cf6c3874aefa2b3d479f7c2cbb2ae4941e`;
+its implementation is `6ba40cd891814f98dd450b27205042bdd5709391`.
+It is the first published package with developer assertions disabled for
+Static/Release builds. The component development build retains upstream diagnostics.

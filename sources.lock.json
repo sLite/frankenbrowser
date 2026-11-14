@@ -24,7 +24,7 @@
     "chromium": {
       "version": "158.0.8127.37",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized; workspace-icon component browser and focused suites passed; RPM 1.102.8-2 was validated at implementation 4946ef6faac4ca30add2046cbbac796f55eb5088",
+      "status": "source, DEPS and pinned toolchains synchronized; workspace-icon component and non-component browser suites passed; RPM 1.102.8-3 validated at the locked implementation with an installed upgrade from release 2, icon/Essentials restart checks and namespace/seccomp sandboxing",
       "revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4"
     },
     "firefox": {
