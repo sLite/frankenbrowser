@@ -79,7 +79,8 @@ for a separate test profile under this checkout's `profiles/` directory.
 The native workspace button creates, switches, renames and
 deletes workspaces. Vertical tabs have a workspace switcher at the bottom;
 Ctrl+1–9 follows the saved workspace order. Use each workspace's three-dot menu
-to move it earlier or later. This prototype retains Brave's branding and UI foundation;
+to edit its name/icon or move it earlier or later. Hover a workspace icon to see
+its full name and shortcut. This prototype retains Brave's branding and UI foundation;
 the broader Zen interface port remains ahead. See the build notes for details
 and the implementation status for current limitations.
 

@@ -30,11 +30,17 @@ The broader Zen interface remains ahead.
   live page. Session metadata follows native tab handles through discard and
   restore. Version 1 workspace preferences migrate with their identities intact
   and a saved pre-upgrade snapshot. See [Essentials](essentials.md).
-- The vertical tab bar has a fixed bottom workspace switcher with named,
-  numbered buttons and an active highlight. Workspace management uses the top
+- The vertical tab bar has a fixed bottom workspace switcher with selectable
+  icons and an active highlight. Hovering an icon shows the full workspace name
+  and its numbered shortcut; accessible names carry the same information.
+  Fifteen built-in icons are available when creating or editing a workspace.
+  Workspace management uses the top
   toolbar button, including with collapsed tabs; its popup is 526 pixels wide.
   Overflow scrolls horizontally, and the active workspace is brought into view
   automatically.
+  Icon choices persist as optional version-2 display metadata. Missing, unknown
+  or malformed icon metadata falls back to a folder without replacing a workspace
+  or container. Existing workspaces start with that default until edited.
 - Ctrl+1 through Ctrl+9 selects the corresponding workspace in the saved order,
   replacing numbered tab selection when isolated workspaces are enabled.
   Workspace row menus offer Move earlier / Move later; reordering preserves
@@ -76,20 +82,22 @@ The branch is `frankenbrowser`; the root repository retains exported commits in
 
 Passed:
 
-- 16 production policy scenarios, compiled with warnings as errors, using both
+- 17 production policy scenarios, compiled with warnings as errors, using both
   GCC and Clang with AddressSanitizer/UndefinedBehaviorSanitizer.
-- 16 real Chromium preference/service tests, covering persistent identity,
+- 18 real Chromium preference/service tests, covering persistent identity,
   deletion ordering, cancellation, cleanup retries, corruption and startup
   recovery of an interrupted deletion, reorder persistence and mutation blocking.
   Essentials tests cover preference migration/backup, malformed records, saved
   edits/order, ownership and deletion cancellation/completion.
+  Icon checks cover atomic name/icon edits, restart persistence, blocked deletion
+  mutations and safe fallback for missing, unknown or malformed display metadata.
 - Direct compilation with Brave's pinned Chromium compiler/flags of the browser
   controller, navigation adapters, native views, layout and tab-model overrides,
   search integrations and focused browser tests.
 - The custom Chromium patches apply cleanly to the pinned Chromium source.
 - 67 container tests, including registry-backed identities, retaining idle
   workspace storage and hiding independent container controls.
-- 23 focused native browser checks (including PRE_/restart pairs) for
+- 24 focused native browser checks (including PRE_/restart pairs) for
   automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.
@@ -107,6 +115,8 @@ Passed:
   workspace deletion, discarded WebContents, beforeunload cancellation, shelf
   visibility/clicking/drop ordering and session restoration of current navigation
   while dormant tiles stay unloaded.
+  Workspace selector checks verify icon-only buttons, full hover names, shortcut
+  updates after reorder/rename, and native icon-choice callbacks.
 - Complete component browser/test linking and a native desktop launch using the
   development launcher and a separate profile. The expected local test page
   loaded with the browser sandbox enabled.
@@ -117,9 +127,15 @@ Passed:
   order, and Home/Work pages kept separate cookies and visibility. The final
   component build/test log is `artifacts/essentials-build-final.log`; desktop
   evidence is under `artifacts/essentials-validation/`.
-- Five build-readiness and ten development-launcher checks. The launcher rejects
+- Seven build-readiness and ten development-launcher checks. The launcher rejects
   unfinished/failed builds before touching a profile, preventing resource/executable
   mismatches during a rebuild.
+- Workspace icon desktop checks cover creating/editing, mouse and keyboard icon
+  selection, actual hover tooltips, collapsed sidebars, light/dark themes and
+  restart. Saved Home/Work/Study icons and container IDs survived restart; the
+  Home cookie survived editing and restarting. Evidence is under
+  `artifacts/workspace-icons-validation/`, with the verified component build log
+  at `artifacts/workspace-icons-build-final.log`.
 - Live installation of Bitwarden 2026.10.2 through the normal Chrome Web Store
   permission prompt in a separate test profile, followed by its native popup
   loading successfully. Its update request redirected to Google's download
@@ -174,7 +190,7 @@ implementation:
   still belong to the shared browser profile. Selected-tab memory is currently
   per process, while the workspace registry and active identity persist.
 - Pins and Essentials are filtered by identity. Zen-style Glance/Split View,
-  workspace icons/colors, compact chrome and the broader Zen customization model
+  workspace colors, compact chrome and the broader Zen customization model
   are later milestones.
 - Full visual/accessibility review and performance measurement remain pending.
 
@@ -189,3 +205,8 @@ published to the configured Gitea registry with remote header/payload verificati
 The original release 1 remains available. Release 2's local SHA256 is
 `213e47b86bbb8d9b4a77774a5bbb1434e8a770364724669c4aed3501e640c79b`;
 its implementation is `4946ef6faac4ca30add2046cbbac796f55eb5088`.
+
+The workspace icon picker is newer than that RPM and is available in the current
+component development build. The packaging helper also now disables developer
+assertions for Static/Release packages; release 2 predates that change. Both need
+a new RPM build/release before they reach installed packages.

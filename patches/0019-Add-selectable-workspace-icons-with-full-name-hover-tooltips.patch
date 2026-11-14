@@ -1,0 +1,886 @@
+From 6ba40cd891814f98dd450b27205042bdd5709391 Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Sat, 14 Nov 2026 01:33:18 +0100
+Subject: [PATCH] Add selectable workspace icons with full-name hover tooltips
+
+---
+ app/brave_generated_resources.grd             |  17 ++
+ .../frankenbrowser/workspace_browsertest.cc   |  43 ++++-
+ browser/ui/views/workspaces/BUILD.gn          |   4 +
+ .../views/workspaces/save_workspace_dialog.cc |  34 +++-
+ .../views/workspaces/save_workspace_dialog.h  |   1 +
+ .../views/workspaces/workspace_icon_picker.cc | 178 ++++++++++++++++++
+ .../views/workspaces/workspace_icon_picker.h  |  42 +++++
+ .../ui/views/workspaces/workspace_row_view.cc |   2 +-
+ .../workspaces/workspace_switcher_view.cc     |  26 ++-
+ .../workspaces/workspace_model.cc             |  34 +++-
+ .../workspaces/workspace_model.h              |  15 +-
+ .../workspaces/workspace_model_test.cc        |  27 ++-
+ .../workspaces/workspace_prefs.cc             |   4 +
+ .../workspaces/workspace_prefs_unittest.cc    |  31 +++
+ .../workspaces/workspace_service.cc           |  17 +-
+ .../workspaces/workspace_service.h            |   4 +-
+ .../workspaces/workspace_service_unittest.cc  |  20 ++
+ 17 files changed, 467 insertions(+), 32 deletions(-)
+ create mode 100644 browser/ui/views/workspaces/workspace_icon_picker.cc
+ create mode 100644 browser/ui/views/workspaces/workspace_icon_picker.h
+
+diff --git a/app/brave_generated_resources.grd b/app/brave_generated_resources.grd
+index fa23529ea..3410fb357 100644
+--- a/app/brave_generated_resources.grd
++++ b/app/brave_generated_resources.grd
+@@ -260,6 +260,23 @@
+       <message name="IDS_FRANKEN_WORKSPACE_MOVE_EARLIER" desc="Move a workspace to an earlier position in the workspace switcher and numbered shortcuts">Move earlier</message>
+       <message name="IDS_FRANKEN_WORKSPACE_MOVE_LATER" desc="Move a workspace to a later position in the workspace switcher and numbered shortcuts">Move later</message>
+       <message name="IDS_FRANKEN_WORKSPACE_SHORTCUT" desc="Workspace button tooltip with its keyboard shortcut">Switch to <ph name="WORKSPACE_NAME">$1<ex>Work</ex></ph> (Ctrl+<ph name="SHORTCUT_NUMBER">$2<ex>2</ex></ph>)</message>
++      <message name="IDS_FRANKEN_WORKSPACE_EDIT" desc="Edit workspace name and icon">Edit workspace</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON" desc="Label for the workspace icon picker">Workspace icon</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_HOME" desc="Workspace icon choice">Home</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_WORK" desc="Workspace icon choice">Work</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_BANKING" desc="Workspace icon choice">Banking</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_CALENDAR" desc="Workspace icon choice">Calendar</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_MESSAGING" desc="Workspace icon choice">Messages</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_SCHOOL" desc="Workspace icon choice">Study</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_SHOPPING" desc="Workspace icon choice">Shopping</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_SOCIAL" desc="Workspace icon choice">Social</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_STAR" desc="Workspace icon choice">Star</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_TRAVEL" desc="Workspace icon choice">Travel</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_PRIVATE" desc="Workspace icon choice">Private</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_CODE" desc="Workspace icon choice">Code</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_FOLDER" desc="Workspace icon choice">Folder</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_HEART" desc="Workspace icon choice">Heart</message>
++      <message name="IDS_FRANKEN_WORKSPACE_ICON_ROCKET" desc="Workspace icon choice">Rocket</message>
+       <message name="IDS_FRANKEN_WORKSPACE_CREATE" desc="Create a workspace and isolated browsing identity">Create workspace</message>
+       <message name="IDS_FRANKEN_WORKSPACE_RENAME" desc="Rename a workspace while preserving its login sessions">Rename workspace</message>
+       <message name="IDS_FRANKEN_WORKSPACE_EMPTY" desc="Empty workspace list hint">Create a workspace to start browsing.</message>
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+index f8a88f010..0277228e0 100644
+--- a/browser/frankenbrowser/workspace_browsertest.cc
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -22,6 +22,7 @@
+ #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_container_view.h"
+ #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h"
+ #include "brave/browser/ui/views/workspaces/essentials_view.h"
++#include "brave/browser/ui/views/workspaces/workspace_icon_picker.h"
+ #include "brave/browser/ui/views/workspaces/workspace_switcher_view.h"
+ #include "brave/components/brave_origin/buildflags/buildflags.h"
+ #include "brave/components/constants/brave_services_key.h"
+@@ -289,20 +290,54 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+   EXPECT_EQ(footer->height(), WorkspaceSwitcherView::kHeight);
+   EXPECT_LT(region->GetTabStripViewportMaxHeight(),
+             region->height() - footer->height());
+-  EXPECT_EQ(footer->button_for_testing(0)->GetText(), u"1 Home");
++  EXPECT_TRUE(footer->button_for_testing(0)->GetText().empty());
++  EXPECT_EQ(footer->button_for_testing(0)->GetTooltipText(),
++            u"Switch to Home (Ctrl+1)");
+   views::test::ButtonTestApi(footer->button_for_testing(1))
+       .NotifyClick(ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_SPACE,
+                                 ui::EF_NONE));
+   EXPECT_EQ(service()->model().active()->id, *work);
+   ASSERT_TRUE(service()->Move(*work, 0));
+-  ASSERT_TRUE(base::test::RunUntil(
+-      [&] { return footer->button_for_testing(0)->GetText() == u"1 Work"; }));
++  ASSERT_TRUE(base::test::RunUntil([&] {
++    return footer->button_for_testing(0)->GetTooltipText() ==
++           u"Switch to Work (Ctrl+1)";
++  }));
+   EXPECT_EQ(footer->button_for_testing(0)->GetStyle(),
+             ui::ButtonStyle::kProminent);
+-  EXPECT_EQ(footer->button_for_testing(1)->GetText(), u"2 Home");
++  EXPECT_EQ(footer->button_for_testing(1)->GetTooltipText(),
++            u"Switch to Home (Ctrl+2)");
++  const std::string name =
++      "Personal projects and reading with a long workspace name";
++  ASSERT_TRUE(service()->Edit(*work, name, "work"));
++  ASSERT_TRUE(base::test::RunUntil([&] {
++    return footer->button_for_testing(0)->GetTooltipText() ==
++           base::UTF8ToUTF16("Switch to " + name + " (Ctrl+1)");
++  }));
++  EXPECT_TRUE(footer->button_for_testing(0)->GetText().empty());
+   ASSERT_TRUE(service()->Activate(home));
+ }
+ 
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, IconPickerUsesNamedNativeChoices) {
++  std::string chosen;
++  WorkspaceIconPicker picker(
++      "folder",
++      base::BindRepeating(
++          [](std::string* out, std::string icon) { *out = std::move(icon); },
++          &chosen));
++  ASSERT_TRUE(picker.button_for_testing(14));
++  EXPECT_FALSE(picker.button_for_testing(15));
++  EXPECT_EQ(picker.button_for_testing(0)->GetTooltipText(), u"Home");
++  EXPECT_EQ(picker.button_for_testing(1)->GetTooltipText(), u"Work");
++  views::test::ButtonTestApi(picker.button_for_testing(1))
++      .NotifyClick(ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_SPACE,
++                                ui::EF_NONE));
++  EXPECT_EQ(chosen, "work");
++  EXPECT_EQ(picker.button_for_testing(1)->GetStyle(),
++            ui::ButtonStyle::kProminent);
++  EXPECT_EQ(picker.button_for_testing(12)->GetStyle(),
++            ui::ButtonStyle::kDefault);
++}
++
+ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+                        BlankTabsKeepIdentityOnFirstWebNavigation) {
+   ASSERT_TRUE(service());
+diff --git a/browser/ui/views/workspaces/BUILD.gn b/browser/ui/views/workspaces/BUILD.gn
+index a92cb5632..892ee0545 100644
+--- a/browser/ui/views/workspaces/BUILD.gn
++++ b/browser/ui/views/workspaces/BUILD.gn
+@@ -9,6 +9,8 @@ source_set("workspaces") {
+     "essentials_view.h",
+     "save_workspace_dialog.cc",
+     "save_workspace_dialog.h",
++    "workspace_icon_picker.cc",
++    "workspace_icon_picker.h",
+     "workspace_row_view.cc",
+     "workspace_row_view.h",
+     "workspace_switcher_view.cc",
+@@ -24,6 +26,7 @@ source_set("workspaces") {
+   # views; the bubble and row views are referenced by browser tests.
+   public = [
+     "essentials_view.h",
++    "workspace_icon_picker.h",
+     "workspace_row_view.h",
+     "workspace_switcher_view.h",
+     "workspaces_bubble_controller.h",
+@@ -42,6 +45,7 @@ source_set("workspaces") {
+ 
+   deps = [
+     "//brave/app:brave_generated_resources_grit",
++    "//brave/components/containers/buildflags",
+     "//brave/components/containers/content/browser",
+     "//brave/components/vector_icons",
+     "//chrome/browser/favicon",
+diff --git a/browser/ui/views/workspaces/save_workspace_dialog.cc b/browser/ui/views/workspaces/save_workspace_dialog.cc
+index f880a163f..8a6a47080 100644
+--- a/browser/ui/views/workspaces/save_workspace_dialog.cc
++++ b/browser/ui/views/workspaces/save_workspace_dialog.cc
+@@ -13,6 +13,7 @@
+ #include "base/strings/utf_string_conversions.h"
+ #include "brave/browser/frankenbrowser/workspace_navigation.h"
+ #include "brave/browser/frankenbrowser/workspace_service_factory.h"
++#include "brave/browser/ui/views/workspaces/workspace_icon_picker.h"
+ #include "brave/browser/workspaces/workspace_service.h"
+ #include "brave/browser/workspaces/workspace_service_factory.h"
+ #include "brave/components/frankenbrowser/workspaces/workspace_service.h"
+@@ -28,13 +29,15 @@
+ 
+ namespace {
+ constexpr int kDialogWidth = 360;
+-constexpr int kPadding = 20;
++constexpr int kPadding = 24;
+ constexpr int kSpacing = 8;
+ }  // namespace
+ 
+ SaveWorkspaceDialog::SaveWorkspaceDialog(Profile* profile,
+                                          std::string workspace_id)
+-    : profile_(profile), workspace_id_(std::move(workspace_id)) {
++    : profile_(profile),
++      workspace_id_(std::move(workspace_id)),
++      workspace_icon_(frankenbrowser::kDefaultWorkspaceIcon) {
+   // The caller (WorkspacesBubbleController) owns the resulting Widget.
+   SetOwnershipOfNewWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
+   SetModalType(ui::mojom::ModalType::kWindow);
+@@ -50,11 +53,12 @@ SaveWorkspaceDialog::SaveWorkspaceDialog(Profile* profile,
+   if (isolated) {
+     SetTitle(l10n_util::GetStringUTF16(workspace_id_.empty()
+                                            ? IDS_FRANKEN_WORKSPACE_CREATE
+-                                           : IDS_FRANKEN_WORKSPACE_RENAME));
+-    SetButtonLabel(ui::mojom::DialogButton::kOk,
+-                   l10n_util::GetStringUTF16(
+-                       workspace_id_.empty() ? IDS_FRANKEN_WORKSPACE_CREATE
+-                                             : IDS_FRANKEN_WORKSPACE_RENAME));
++                                           : IDS_FRANKEN_WORKSPACE_EDIT));
++    SetButtonLabel(
++        ui::mojom::DialogButton::kOk,
++        l10n_util::GetStringUTF16(workspace_id_.empty()
++                                      ? IDS_FRANKEN_WORKSPACE_CREATE
++                                      : IDS_WORKSPACE_SAVE_DIALOG_SAVE_BUTTON));
+   }
+   SetAcceptCallbackWithClose(base::BindRepeating(&SaveWorkspaceDialog::OnAccept,
+                                                  base::Unretained(this)));
+@@ -77,6 +81,7 @@ SaveWorkspaceDialog::SaveWorkspaceDialog(Profile* profile,
+         frankenbrowser::WorkspaceServiceFactory::GetForProfile(profile_);
+     if (service && service->model().Find(workspace_id_)) {
+       workspace_name_ = service->model().Find(workspace_id_)->name;
++      workspace_icon_ = service->model().Find(workspace_id_)->icon;
+     }
+   }
+   auto textfield = std::make_unique<views::Textfield>();
+@@ -88,6 +93,17 @@ SaveWorkspaceDialog::SaveWorkspaceDialog(Profile* profile,
+   textfield->SetController(this);
+   contents->AddChildView(std::move(textfield));
+ 
++  if (isolated) {
++    contents->AddChildView(std::make_unique<views::Label>(
++        l10n_util::GetStringUTF16(IDS_FRANKEN_WORKSPACE_ICON)));
++    contents->AddChildView(std::make_unique<WorkspaceIconPicker>(
++        workspace_icon_, base::BindRepeating(
++                             [](SaveWorkspaceDialog* dialog, std::string icon) {
++                               dialog->workspace_icon_ = std::move(icon);
++                             },
++                             base::Unretained(this))));
++  }
++
+   // Reflect the initial (pre-filled, non-empty) name in the OK button state.
+   SetButtonEnabled(ui::mojom::DialogButton::kOk, !workspace_name_.empty());
+ 
+@@ -104,9 +120,9 @@ bool SaveWorkspaceDialog::OnAccept() {
+       return false;
+     }
+     if (!workspace_id_.empty()) {
+-      return service->Rename(workspace_id_, workspace_name_);
++      return service->Edit(workspace_id_, workspace_name_, workspace_icon_);
+     }
+-    const auto created = service->Create(workspace_name_);
++    const auto created = service->Create(workspace_name_, workspace_icon_);
+     return created && service->Activate(*created);
+   }
+   // The OK button is disabled while the name is empty, so this is non-empty.
+diff --git a/browser/ui/views/workspaces/save_workspace_dialog.h b/browser/ui/views/workspaces/save_workspace_dialog.h
+index eba394716..e276c166c 100644
+--- a/browser/ui/views/workspaces/save_workspace_dialog.h
++++ b/browser/ui/views/workspaces/save_workspace_dialog.h
+@@ -55,6 +55,7 @@ class SaveWorkspaceDialog : public views::DialogDelegate,
+   // delegate (SaveWorkspaceDialog) is deleted.
+   std::string workspace_name_;
+   std::string workspace_id_;
++  std::string workspace_icon_;
+ };
+ 
+ #endif  // BRAVE_BROWSER_UI_VIEWS_WORKSPACES_SAVE_WORKSPACE_DIALOG_H_
+diff --git a/browser/ui/views/workspaces/workspace_icon_picker.cc b/browser/ui/views/workspaces/workspace_icon_picker.cc
+new file mode 100644
+index 000000000..80e48464d
+--- /dev/null
++++ b/browser/ui/views/workspaces/workspace_icon_picker.cc
+@@ -0,0 +1,178 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the Mozilla Public License, v. 2.0.
++// https://mozilla.org/MPL/2.0/
++
++#include "brave/browser/ui/views/workspaces/workspace_icon_picker.h"
++
++#include <algorithm>
++#include <array>
++#include <memory>
++#include <utility>
++
++#include "base/functional/bind.h"
++#include "base/i18n/rtl.h"
++#include "brave/components/containers/buildflags/buildflags.h"
++#include "brave/components/frankenbrowser/workspaces/workspace_model.h"
++#include "brave/components/vector_icons/vector_icons.h"
++#include "brave/grit/brave_generated_resources.h"
++#include "ui/base/l10n/l10n_util.h"
++#include "ui/base/metadata/metadata_impl_macros.h"
++#include "ui/base/models/image_model.h"
++#include "ui/color/color_id.h"
++#include "ui/events/event.h"
++#include "ui/views/accessibility/view_accessibility.h"
++#include "ui/views/controls/button/md_text_button.h"
++#include "ui/views/layout/box_layout.h"
++
++namespace {
++using frankenbrowser::kWorkspaceIconIds;
++const auto kIcons = std::to_array<const gfx::VectorIcon*>({
++#if BUILDFLAG(ENABLE_CONTAINERS)
++    &kLeoContainerPersonalIcon, &kLeoContainerWorkIcon,
++    &kLeoContainerBankingIcon, &kLeoContainerEventsIcon,
++    &kLeoContainerMessagingIcon, &kLeoContainerSchoolIcon,
++    &kLeoContainerShoppingIcon, &kLeoContainerSocialIcon,
++    &kLeoContainerStarIcon, &kLeoContainerTravelIcon, &kLeoContainerPrivateIcon,
++#else
++    &kLeoFolderIcon, &kLeoFolderIcon, &kLeoFolderIcon, &kLeoFolderIcon,
++    &kLeoFolderIcon, &kLeoFolderIcon, &kLeoFolderIcon, &kLeoFolderIcon,
++    &kLeoFolderIcon, &kLeoFolderIcon, &kLeoFolderIcon,
++#endif
++    &kLeoCodeIcon, &kLeoFolderIcon, &kLeoHeartOutlineIcon, &kLeoRocketIcon});
++constexpr auto kLabels = std::to_array<int>(
++    {IDS_FRANKEN_WORKSPACE_ICON_HOME, IDS_FRANKEN_WORKSPACE_ICON_WORK,
++     IDS_FRANKEN_WORKSPACE_ICON_BANKING, IDS_FRANKEN_WORKSPACE_ICON_CALENDAR,
++     IDS_FRANKEN_WORKSPACE_ICON_MESSAGING, IDS_FRANKEN_WORKSPACE_ICON_SCHOOL,
++     IDS_FRANKEN_WORKSPACE_ICON_SHOPPING, IDS_FRANKEN_WORKSPACE_ICON_SOCIAL,
++     IDS_FRANKEN_WORKSPACE_ICON_STAR, IDS_FRANKEN_WORKSPACE_ICON_TRAVEL,
++     IDS_FRANKEN_WORKSPACE_ICON_PRIVATE, IDS_FRANKEN_WORKSPACE_ICON_CODE,
++     IDS_FRANKEN_WORKSPACE_ICON_FOLDER, IDS_FRANKEN_WORKSPACE_ICON_HEART,
++     IDS_FRANKEN_WORKSPACE_ICON_ROCKET});
++static_assert(std::size(kIcons) == kWorkspaceIconIds.size());
++static_assert(std::size(kLabels) == kWorkspaceIconIds.size());
++
++class IconChoiceButton : public views::MdTextButton {
++  METADATA_HEADER(IconChoiceButton, views::MdTextButton)
++ public:
++  IconChoiceButton(PressedCallback pressed,
++                   base::RepeatingCallback<bool(const ui::KeyEvent&)> key)
++      : MdTextButton(std::move(pressed), u""), key_(std::move(key)) {}
++  bool OnKeyPressed(const ui::KeyEvent& event) override {
++    return key_.Run(event) || MdTextButton::OnKeyPressed(event);
++  }
++
++ private:
++  base::RepeatingCallback<bool(const ui::KeyEvent&)> key_;
++};
++BEGIN_METADATA(IconChoiceButton)
++END_METADATA
++}  // namespace
++
++const gfx::VectorIcon& GetWorkspaceIcon(std::string_view id) {
++  const auto found = std::ranges::find(kWorkspaceIconIds, id);
++  return found == kWorkspaceIconIds.end()
++             ? kLeoFolderIcon
++             : *kIcons[found - kWorkspaceIconIds.begin()];
++}
++
++WorkspaceIconPicker::WorkspaceIconPicker(
++    std::string selected,
++    base::RepeatingCallback<void(std::string)> on_change)
++    : selected_(std::move(selected)), on_change_(std::move(on_change)) {
++  if (!frankenbrowser::IsValidWorkspaceIcon(selected_)) {
++    selected_ = frankenbrowser::kDefaultWorkspaceIcon;
++  }
++  GetViewAccessibility().SetRole(ax::mojom::Role::kRadioGroup);
++  GetViewAccessibility().SetName(
++      l10n_util::GetStringUTF16(IDS_FRANKEN_WORKSPACE_ICON));
++  SetLayoutManager(std::make_unique<views::BoxLayout>(
++      views::BoxLayout::Orientation::kVertical, gfx::Insets(), 8));
++  views::View* row = nullptr;
++  for (size_t i = 0; i < kWorkspaceIconIds.size(); ++i) {
++    if (i % 5 == 0) {
++      row = AddChildView(std::make_unique<views::View>());
++      auto* layout = row->SetLayoutManager(std::make_unique<views::BoxLayout>(
++          views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 8));
++      layout->set_main_axis_alignment(
++          views::BoxLayout::MainAxisAlignment::kCenter);
++    }
++    auto* button = row->AddChildView(std::make_unique<IconChoiceButton>(
++        base::BindRepeating(&WorkspaceIconPicker::Select,
++                            base::Unretained(this), i),
++        base::BindRepeating(&WorkspaceIconPicker::MoveFocus,
++                            base::Unretained(this), i)));
++    button->SetPreferredSize(gfx::Size(48, 48));
++    button->SetCustomPadding(gfx::Insets(12));
++    button->SetCornerRadius(8);
++    button->SetTooltipText(l10n_util::GetStringUTF16(kLabels[i]));
++    button->SetAccessibleName(button->GetTooltipText());
++    button->GetViewAccessibility().SetRole(ax::mojom::Role::kRadioButton);
++    buttons_.push_back(button);
++  }
++  UpdateSelection();
++}
++WorkspaceIconPicker::~WorkspaceIconPicker() = default;
++
++void WorkspaceIconPicker::Select(size_t index) {
++  selected_ = kWorkspaceIconIds[index];
++  UpdateSelection();
++  if (GetWidget()) {
++    buttons_[index]->RequestFocus();
++  }
++  on_change_.Run(selected_);
++}
++void WorkspaceIconPicker::UpdateSelection() {
++  for (size_t i = 0; i < buttons_.size(); ++i) {
++    const bool selected = kWorkspaceIconIds[i] == selected_;
++    buttons_[i]->SetStyle(selected ? ui::ButtonStyle::kProminent
++                                   : ui::ButtonStyle::kDefault);
++    buttons_[i]->SetFocusBehavior(selected ? FocusBehavior::ALWAYS
++                                           : FocusBehavior::ACCESSIBLE_ONLY);
++    buttons_[i]->GetViewAccessibility().SetCheckedState(
++        selected ? ax::mojom::CheckedState::kTrue
++                 : ax::mojom::CheckedState::kFalse);
++    buttons_[i]->SetImageModel(
++        views::Button::STATE_NORMAL,
++        ui::ImageModel::FromVectorIcon(
++            *kIcons[i],
++            selected ? ui::kColorButtonForegroundProminent : ui::kColorIcon,
++            24));
++  }
++}
++bool WorkspaceIconPicker::MoveFocus(size_t index, const ui::KeyEvent& event) {
++  if (event.IsControlDown() || event.IsAltDown() || event.IsCommandDown())
++    return false;
++  int target = index;
++  switch (event.key_code()) {
++    case ui::VKEY_LEFT:
++      target += base::i18n::IsRTL() ? 1 : -1;
++      break;
++    case ui::VKEY_RIGHT:
++      target += base::i18n::IsRTL() ? -1 : 1;
++      break;
++    case ui::VKEY_UP:
++      target -= 5;
++      break;
++    case ui::VKEY_DOWN:
++      target += 5;
++      break;
++    case ui::VKEY_HOME:
++      target = 0;
++      break;
++    case ui::VKEY_END:
++      target = buttons_.size() - 1;
++      break;
++    default:
++      return false;
++  }
++  target = std::clamp(target, 0, static_cast<int>(buttons_.size()) - 1);
++  Select(target);
++  buttons_[target]->RequestFocus();
++  return true;
++}
++views::MdTextButton* WorkspaceIconPicker::button_for_testing(
++    size_t index) const {
++  return index < buttons_.size() ? buttons_[index].get() : nullptr;
++}
++BEGIN_METADATA(WorkspaceIconPicker)
++END_METADATA
+diff --git a/browser/ui/views/workspaces/workspace_icon_picker.h b/browser/ui/views/workspaces/workspace_icon_picker.h
+new file mode 100644
+index 000000000..c1473e711
+--- /dev/null
++++ b/browser/ui/views/workspaces/workspace_icon_picker.h
+@@ -0,0 +1,42 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the Mozilla Public License, v. 2.0.
++// https://mozilla.org/MPL/2.0/
++
++#ifndef BRAVE_BROWSER_UI_VIEWS_WORKSPACES_WORKSPACE_ICON_PICKER_H_
++#define BRAVE_BROWSER_UI_VIEWS_WORKSPACES_WORKSPACE_ICON_PICKER_H_
++
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/functional/callback.h"
++#include "base/memory/raw_ptr.h"
++#include "ui/views/view.h"
++
++namespace gfx {
++struct VectorIcon;
++}
++namespace views {
++class MdTextButton;
++}
++
++const gfx::VectorIcon& GetWorkspaceIcon(std::string_view id);
++
++class WorkspaceIconPicker : public views::View {
++  METADATA_HEADER(WorkspaceIconPicker, views::View)
++ public:
++  WorkspaceIconPicker(std::string selected,
++                      base::RepeatingCallback<void(std::string)> on_change);
++  ~WorkspaceIconPicker() override;
++  views::MdTextButton* button_for_testing(size_t index) const;
++
++ private:
++  void Select(size_t index);
++  bool MoveFocus(size_t index, const ui::KeyEvent& event);
++  void UpdateSelection();
++  std::string selected_;
++  base::RepeatingCallback<void(std::string)> on_change_;
++  std::vector<raw_ptr<views::MdTextButton>> buttons_;
++};
++
++#endif
+diff --git a/browser/ui/views/workspaces/workspace_row_view.cc b/browser/ui/views/workspaces/workspace_row_view.cc
+index 10f194f2d..427da9b19 100644
+--- a/browser/ui/views/workspaces/workspace_row_view.cc
++++ b/browser/ui/views/workspaces/workspace_row_view.cc
+@@ -171,7 +171,7 @@ void WorkspaceRowView::ShowMoreMenu() {
+   menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+   if (on_rename_) {
+     menu_model_->AddItemWithStringId(kRenameWorkspaceCommandId,
+-                                     IDS_FRANKEN_WORKSPACE_RENAME);
++                                     IDS_FRANKEN_WORKSPACE_EDIT);
+   }
+   if (on_move_earlier_) {
+     menu_model_->AddItemWithStringId(kMoveEarlierCommandId,
+diff --git a/browser/ui/views/workspaces/workspace_switcher_view.cc b/browser/ui/views/workspaces/workspace_switcher_view.cc
+index 2cff91777..653dc1268 100644
+--- a/browser/ui/views/workspaces/workspace_switcher_view.cc
++++ b/browser/ui/views/workspaces/workspace_switcher_view.cc
+@@ -14,11 +14,14 @@
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/task/sequenced_task_runner.h"
+ #include "brave/browser/frankenbrowser/workspace_service_factory.h"
++#include "brave/browser/ui/views/workspaces/workspace_icon_picker.h"
+ #include "brave/components/frankenbrowser/workspaces/workspace_service.h"
+ #include "brave/grit/brave_generated_resources.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
++#include "ui/base/models/image_model.h"
++#include "ui/color/color_id.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/controls/button/md_text_button.h"
+ #include "ui/views/controls/scroll_view.h"
+@@ -33,6 +36,7 @@ WorkspaceSwitcherView::WorkspaceSwitcherView(BrowserWindowInterface* browser) {
+       views::ScrollView::ScrollBarMode::kHiddenButEnabled);
+   scroll_->SetVerticalScrollBarMode(
+       views::ScrollView::ScrollBarMode::kDisabled);
++  scroll_->SetTreatAllScrollEventsAsHorizontal(true);
+   auto buttons = std::make_unique<views::View>();
+   buttons->SetLayoutManager(std::make_unique<views::BoxLayout>(
+       views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(4, 0), 4));
+@@ -80,16 +84,26 @@ void WorkspaceSwitcherView::Refresh() {
+               }
+             },
+             service_, workspace->id),
+-        number + u" " + name));
+-    button->SetMinSize(gfx::Size(64, 32));
+-    button->SetMaxSize(gfx::Size(140, 32));
++        u""));
++    button->SetMinSize(gfx::Size(32, 32));
++    button->SetMaxSize(gfx::Size(32, 32));
++    button->SetCustomPadding(gfx::Insets(4));
++    button->SetCornerRadius(8);
++    const bool selected =
++        workspace->id == service_->model().snapshot().active_id;
++    button->SetImageModel(
++        views::Button::STATE_NORMAL,
++        ui::ImageModel::FromVectorIcon(
++            GetWorkspaceIcon(workspace->icon),
++            selected ? ui::kColorButtonForegroundProminent : ui::kColorIcon,
++            24));
+     button->SetTooltipText(
+         i < 9 ? l10n_util::GetStringFUTF16(IDS_FRANKEN_WORKSPACE_SHORTCUT, name,
+                                            number)
+               : name);
+     button->SetAccessibleName(button->GetTooltipText());
+     button->SetEnabled(!service_->busy());
+-    if (workspace->id == service_->model().snapshot().active_id) {
++    if (selected) {
+       button->SetStyle(ui::ButtonStyle::kProminent);
+       button->GetViewAccessibility().SetIsSelected(true);
+       active_button_ = button;
+@@ -102,14 +116,12 @@ void WorkspaceSwitcherView::Refresh() {
+ void WorkspaceSwitcherView::Layout(PassKey) {
+   constexpr int kMargin = 4;
+   const auto bounds = GetContentsBounds();
+-  const bool expanded = bounds.width() >= 120;
+   buttons_->SetSize(buttons_->GetPreferredSize());
+-  scroll_->SetVisible(expanded);
+   scroll_->SetBounds(bounds.x() + kMargin, bounds.y() + kMargin,
+                      std::max(0, bounds.width() - 2 * kMargin),
+                      std::max(0, bounds.height() - 2 * kMargin));
+   LayoutSuperclass<views::View>(this);
+-  if (expanded && active_button_) {
++  if (active_button_) {
+     active_button_->ScrollViewToVisible();
+   }
+ }
+diff --git a/components/frankenbrowser/workspaces/workspace_model.cc b/components/frankenbrowser/workspaces/workspace_model.cc
+index 21683a2cd..9e277402f 100644
+--- a/components/frankenbrowser/workspaces/workspace_model.cc
++++ b/components/frankenbrowser/workspaces/workspace_model.cc
+@@ -50,17 +50,27 @@ bool IsValidState(WorkspaceState state) {
+ WorkspaceModel::WorkspaceModel() = default;
+ WorkspaceModel::~WorkspaceModel() = default;
+ 
++bool IsValidWorkspaceIcon(std::string_view icon) {
++  return std::ranges::find(kWorkspaceIconIds, icon) != kWorkspaceIconIds.end();
++}
++
+ bool WorkspaceModel::Create(std::string id,
+                             std::string container_id,
+-                            std::string name) {
++                            std::string name,
++                            std::string icon) {
+   if (!IsValidId(id) || !IsValidId(container_id) || !IsValidName(name) ||
+-      Find(id) || std::ranges::any_of(snapshot_.workspaces, [&](const auto& w) {
++      !IsValidWorkspaceIcon(icon) || Find(id) ||
++      std::ranges::any_of(snapshot_.workspaces, [&](const auto& w) {
+         return w.container_id == container_id;
+       })) {
+     return false;
+   }
+-  snapshot_.workspaces.push_back(
+-      {std::move(id), std::move(container_id), std::move(name)});
++  snapshot_.workspaces.push_back({std::move(id),
++                                  std::move(container_id),
++                                  std::move(name),
++                                  WorkspaceState::kReady,
++                                  {},
++                                  std::move(icon)});
+   if (snapshot_.active_id.empty()) {
+     snapshot_.active_id = snapshot_.workspaces.back().id;
+   }
+@@ -68,12 +78,20 @@ bool WorkspaceModel::Create(std::string id,
+ }
+ 
+ bool WorkspaceModel::Rename(std::string_view id, std::string name) {
++  const auto* workspace = Find(id);
++  return workspace && Edit(id, std::move(name), workspace->icon);
++}
++
++bool WorkspaceModel::Edit(std::string_view id,
++                          std::string name,
++                          std::string icon) {
+   auto* workspace = FindMutable(id);
+   if (!workspace || workspace->state != WorkspaceState::kReady ||
+-      !IsValidName(name)) {
++      !IsValidName(name) || !IsValidWorkspaceIcon(icon)) {
+     return false;
+   }
+   workspace->name = std::move(name);
++  workspace->icon = std::move(icon);
+   return true;
+ }
+ 
+@@ -201,7 +219,11 @@ bool WorkspaceModel::Restore(WorkspaceSnapshot snapshot) {
+   std::set<std::string> essential_ids;
+   bool has_ready_workspace = false;
+   bool active_is_ready = false;
+-  for (const auto& workspace : snapshot.workspaces) {
++  for (auto& workspace : snapshot.workspaces) {
++    // Display metadata must never make an existing login identity unusable.
++    if (!IsValidWorkspaceIcon(workspace.icon)) {
++      workspace.icon = kDefaultWorkspaceIcon;
++    }
+     if (!IsValidId(workspace.id) || !IsValidId(workspace.container_id) ||
+         !IsValidName(workspace.name) || !IsValidState(workspace.state) ||
+         !ids.insert(workspace.id).second ||
+diff --git a/components/frankenbrowser/workspaces/workspace_model.h b/components/frankenbrowser/workspaces/workspace_model.h
+index 0762a4253..05e38b4f9 100644
+--- a/components/frankenbrowser/workspaces/workspace_model.h
++++ b/components/frankenbrowser/workspaces/workspace_model.h
+@@ -8,6 +8,7 @@
+ 
+ #include <stddef.h>
+ 
++#include <array>
+ #include <optional>
+ #include <string>
+ #include <string_view>
+@@ -15,6 +16,13 @@
+ 
+ namespace frankenbrowser {
+ 
++inline constexpr std::array<std::string_view, 15> kWorkspaceIconIds = {
++    "home",    "work",     "banking", "calendar", "messaging",
++    "school",  "shopping", "social",  "star",     "travel",
++    "private", "code",     "folder",  "heart",    "rocket"};
++inline constexpr char kDefaultWorkspaceIcon[] = "folder";
++bool IsValidWorkspaceIcon(std::string_view icon);
++
+ // Transitions are persisted by the browser adapter before performing side
+ // effects. Deleted records remain as tombstones so stale sessions cannot revive
+ // identities.
+@@ -33,6 +41,7 @@ struct Workspace {
+   std::string name;
+   WorkspaceState state = WorkspaceState::kReady;
+   std::vector<Essential> essentials = {};
++  std::string icon = kDefaultWorkspaceIcon;
+   bool operator==(const Workspace&) const = default;
+ };
+ 
+@@ -53,8 +62,12 @@ class WorkspaceModel {
+   WorkspaceModel();
+   ~WorkspaceModel();
+ 
+-  bool Create(std::string id, std::string container_id, std::string name);
++  bool Create(std::string id,
++              std::string container_id,
++              std::string name,
++              std::string icon = kDefaultWorkspaceIcon);
+   bool Rename(std::string_view id, std::string name);
++  bool Edit(std::string_view id, std::string name, std::string icon);
+   bool Activate(std::string_view id);
+   // Positions count only ready workspaces; tombstones never consume shortcuts.
+   const Workspace* AtIndex(size_t index) const;
+diff --git a/components/frankenbrowser/workspaces/workspace_model_test.cc b/components/frankenbrowser/workspaces/workspace_model_test.cc
+index dc27e331f..4a091ca74 100644
+--- a/components/frankenbrowser/workspaces/workspace_model_test.cc
++++ b/components/frankenbrowser/workspaces/workspace_model_test.cc
+@@ -289,6 +289,30 @@ void LegacySnapshotsUpgradeWithoutReplacingContainers() {
+   EXPECT(restored.snapshot().workspaces == legacy.workspaces);
+ }
+ 
++void WorkspaceIconsEditAtomicallyAndPreserveIdentity() {
++  WorkspaceModel model;
++  EXPECT(model.Create("work", "work-container", "Work", "work"));
++  EXPECT(model.AddEssential("work", {"mail", "Mail", "https://example.com/"}));
++  EXPECT(model.Edit("work", "Office", "code"));
++  EXPECT(model.active()->icon == "code");
++  EXPECT(model.active()->container_id == "work-container");
++  EXPECT(model.FindEssential("work", "mail"));
++  const auto before = model.snapshot();
++  EXPECT(!model.Edit("work", "Changed", "unknown"));
++  EXPECT(!model.Edit("work", "   ", "heart"));
++  EXPECT(!model.Create("invalid", "new-container", "Invalid", "unknown"));
++  EXPECT(model.snapshot() == before);
++  EXPECT(model.Rename("work", "Renamed"));
++  EXPECT(model.active()->icon == "code");
++  auto future = model.snapshot();
++  future.workspaces.front().icon = "future-icon";
++  EXPECT(model.Restore(future));
++  EXPECT(model.active()->icon == kDefaultWorkspaceIcon);
++  EXPECT(model.ResolveContainer() == "work-container");
++  EXPECT(model.BeginDeletion("work"));
++  EXPECT(!model.Edit("work", "Blocked", "heart"));
++}
++
+ }  // namespace
+ }  // namespace frankenbrowser
+ 
+@@ -310,5 +334,6 @@ int main() {
+   EssentialsRemainOwnedAndReorderWithoutChangingIdentity();
+   EssentialDefinitionsFollowWorkspaceDeletion();
+   LegacySnapshotsUpgradeWithoutReplacingContainers();
+-  std::cout << "16 workspace policy tests passed\n";
++  WorkspaceIconsEditAtomicallyAndPreserveIdentity();
++  std::cout << "17 workspace policy tests passed\n";
+ }
+diff --git a/components/frankenbrowser/workspaces/workspace_prefs.cc b/components/frankenbrowser/workspaces/workspace_prefs.cc
+index d6722e4dd..746025fd4 100644
+--- a/components/frankenbrowser/workspaces/workspace_prefs.cc
++++ b/components/frankenbrowser/workspaces/workspace_prefs.cc
+@@ -82,6 +82,9 @@ std::optional<WorkspaceSnapshot> LoadWorkspacePrefs(const PrefService& prefs) {
+       return std::nullopt;
+     }
+     Workspace workspace{*id, *container_id, *name, *parsed_state};
++    if (const auto* icon = entry.FindString("icon")) {
++      workspace.icon = *icon;
++    }
+     if (const auto* essentials = entry.Find("essentials")) {
+       if (!essentials->is_list()) {
+         return std::nullopt;
+@@ -130,6 +133,7 @@ bool SaveWorkspacePrefs(PrefService& prefs, const WorkspaceSnapshot& snapshot) {
+                        .Set("id", workspace.id)
+                        .Set("container_id", workspace.container_id)
+                        .Set("name", workspace.name)
++                       .Set("icon", workspace.icon)
+                        .Set("state", StateToString(workspace.state))
+                        .Set("essentials", std::move(essentials)));
+   }
+diff --git a/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc b/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc
+index de60bfc44..575aa22f5 100644
+--- a/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc
++++ b/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc
+@@ -117,5 +117,36 @@ TEST_F(WorkspacePrefsTest, MalformedEssentialDoesNotReplaceSavedState) {
+   EXPECT_EQ(*LoadWorkspacePrefs(prefs_), model.snapshot());
+ }
+ 
++TEST_F(WorkspacePrefsTest, OptionalIconMetadataKeepsExistingIdentitiesUsable) {
++  WorkspaceModel model;
++  ASSERT_TRUE(model.Create("work", "container", "Work", "work"));
++  ASSERT_TRUE(
++      model.AddEssential("work", {"mail", "Mail", "https://example.com/"}));
++  ASSERT_TRUE(SaveWorkspacePrefs(prefs_, model.snapshot()));
++  ASSERT_TRUE(LoadWorkspacePrefs(prefs_));
++  EXPECT_EQ(*LoadWorkspacePrefs(prefs_), model.snapshot());
++  const auto saved = prefs_.GetDict(kWorkspaceStatePref).Clone();
++  for (int scenario = 0; scenario < 3; ++scenario) {
++    auto state = saved.Clone();
++    auto& entry = state.FindList("workspaces")->front().GetDict();
++    if (scenario == 0) {
++      entry.Remove("icon");
++    }
++    if (scenario == 1) {
++      entry.Set("icon", "future-icon");
++    }
++    if (scenario == 2) {
++      entry.Set("icon", 42);
++    }
++    prefs_.SetDict(kWorkspaceStatePref, std::move(state));
++    const auto loaded = LoadWorkspacePrefs(prefs_);
++    ASSERT_TRUE(loaded);
++    EXPECT_EQ(loaded->workspaces.front().icon, kDefaultWorkspaceIcon);
++    EXPECT_EQ(loaded->workspaces.front().container_id, "container");
++    EXPECT_EQ(loaded->workspaces.front().essentials.size(), 1u);
++    EXPECT_EQ(loaded->active_id, "work");
++  }
++}
++
+ }  // namespace
+ }  // namespace frankenbrowser
+diff --git a/components/frankenbrowser/workspaces/workspace_service.cc b/components/frankenbrowser/workspaces/workspace_service.cc
+index 182b4aea1..a8e727b21 100644
+--- a/components/frankenbrowser/workspaces/workspace_service.cc
++++ b/components/frankenbrowser/workspaces/workspace_service.cc
+@@ -32,13 +32,15 @@ void WorkspaceService::Shutdown() {
+   delegate_.reset();
+ }
+ 
+-std::optional<std::string> WorkspaceService::Create(std::string name) {
++std::optional<std::string> WorkspaceService::Create(std::string name,
++                                                    std::string icon) {
+   if (!available() || busy_) {
+     return std::nullopt;
+   }
+   const auto id = base::Uuid::GenerateRandomV4().AsLowercaseString();
+   const auto container = base::Uuid::GenerateRandomV4().AsLowercaseString();
+-  if (!model_.Create(id, container, std::move(name)) || !Persist()) {
++  if (!model_.Create(id, container, std::move(name), std::move(icon)) ||
++      !Persist()) {
+     return std::nullopt;
+   }
+   observers_.Notify();
+@@ -62,6 +64,17 @@ bool WorkspaceService::Activate(std::string_view id) {
+   return true;
+ }
+ 
++bool WorkspaceService::Edit(std::string_view id,
++                            std::string name,
++                            std::string icon) {
++  if (!available() || busy_ ||
++      !model_.Edit(id, std::move(name), std::move(icon)) || !Persist()) {
++    return false;
++  }
++  observers_.Notify();
++  return true;
++}
++
+ base::CallbackListSubscription WorkspaceService::Observe(
+     base::RepeatingClosure observer) {
+   return observers_.Add(std::move(observer));
+diff --git a/components/frankenbrowser/workspaces/workspace_service.h b/components/frankenbrowser/workspaces/workspace_service.h
+index 3e4656e69..3224cec2b 100644
+--- a/components/frankenbrowser/workspaces/workspace_service.h
++++ b/components/frankenbrowser/workspaces/workspace_service.h
+@@ -50,8 +50,10 @@ class WorkspaceService {
+     return weak_factory_.GetWeakPtr();
+   }
+   const WorkspaceModel& model() const { return model_; }
+-  std::optional<std::string> Create(std::string name);
++  std::optional<std::string> Create(std::string name,
++                                    std::string icon = kDefaultWorkspaceIcon);
+   bool Rename(std::string_view id, std::string name);
++  bool Edit(std::string_view id, std::string name, std::string icon);
+   bool Activate(std::string_view id);
+   bool ActivateAtIndex(size_t index);
+   bool Move(std::string_view id, size_t index);
+diff --git a/components/frankenbrowser/workspaces/workspace_service_unittest.cc b/components/frankenbrowser/workspaces/workspace_service_unittest.cc
+index 12719feb1..349b00393 100644
+--- a/components/frankenbrowser/workspaces/workspace_service_unittest.cc
++++ b/components/frankenbrowser/workspaces/workspace_service_unittest.cc
+@@ -251,5 +251,25 @@ TEST_F(WorkspaceServiceTest,
+   EXPECT_TRUE(service_->model().Find(*work)->essentials.empty());
+ }
+ 
++TEST_F(WorkspaceServiceTest, WorkspaceIconAndNamePersistAsOneEdit) {
++  const auto work = service_->Create("Work", "work");
++  ASSERT_TRUE(work);
++  const auto container = service_->model().Find(*work)->container_id;
++  ASSERT_TRUE(service_->Edit(*work, "Office", "code"));
++  EXPECT_FALSE(service_->Edit(*work, "Wrong", "unknown"));
++  Restart();
++  EXPECT_EQ(service_->model().Find(*work)->name, "Office");
++  EXPECT_EQ(service_->model().Find(*work)->icon, "code");
++  EXPECT_EQ(service_->model().Find(*work)->container_id, container);
++  ASSERT_TRUE(service_->Create("Home", "home"));
++  base::test::TestFuture<bool> done;
++  service_->Delete(*work, done.GetCallback());
++  EXPECT_FALSE(service_->Edit(*work, "Blocked", "heart"));
++  EXPECT_EQ(delegate_->close_requested.Get(), container);
++  std::move(delegate_->close).Run(false);
++  EXPECT_FALSE(done.Get());
++  EXPECT_EQ(service_->model().Find(*work)->icon, "code");
++}
++
+ }  // namespace
+ }  // namespace frankenbrowser
+-- 
+2.56.0
+

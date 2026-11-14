@@ -24,7 +24,7 @@
     "chromium": {
       "version": "158.0.8127.37",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized; component and non-component browsers and focused native suites passed; installed RPM workspace and sandbox checks passed",
+      "status": "source, DEPS and pinned toolchains synchronized; workspace-icon component browser and focused suites passed; RPM 1.102.8-2 was validated at implementation 4946ef6faac4ca30add2046cbbac796f55eb5088",
       "revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4"
     },
     "firefox": {
@@ -36,7 +36,7 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "4946ef6faac4ca30add2046cbbac796f55eb5088",
+    "revision": "6ba40cd891814f98dd450b27205042bdd5709391",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
@@ -55,7 +55,8 @@
       "patches/0015-Register-single-word-package-icons-and-track-insta.patch",
       "patches/0016-Add-workspace-local-Essentials-backed-by-native-tabs.patch",
       "patches/0017-Remove-redundant-workspace-menu-and-widen-management-popup.patch",
-      "patches/0018-Support-increasing-the-RPM-release-for-Frankenbrowser-updates.patch"
+      "patches/0018-Support-increasing-the-RPM-release-for-Frankenbrowser-updates.patch",
+      "patches/0019-Add-selectable-workspace-icons-with-full-name-hover-tooltips.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }

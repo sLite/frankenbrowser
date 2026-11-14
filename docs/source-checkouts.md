@@ -139,8 +139,12 @@ the native executable with workspaces enabled. See [RPM packaging](rpm-publishin
 
 With vertical tabs enabled, workspace buttons sit at the bottom of the tab bar.
 The highlighted button is the current workspace. Click another button to switch;
-scroll the row horizontally if it overflows. Use the top toolbar's workspace
-button for workspace management, including when the tab bar is collapsed.
+hover an icon to see its full name and Ctrl+number shortcut. Scroll the row if it
+overflows, including in a collapsed sidebar. Use the top toolbar's workspace
+button for workspace management. Creating a workspace offers an icon picker;
+to change an existing name or icon, open its three-dot menu → **Edit workspace**.
+The selected icon is saved across restarts. Names remain visible in the management
+popup, and changing an icon preserves the workspace's tabs, container and logins.
 
 Press Ctrl+1 through Ctrl+9 to select the first through ninth ready workspace.
 These shortcuts replace numbered tab selection while isolated workspaces are
