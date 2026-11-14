@@ -2,6 +2,9 @@
 
 Pinned source revisions are in `sources.lock.json`. The independent checkouts
 are ignored by the project repository; exported Brave commits are in `patches/`.
+For a fresh root-only clone, follow the [agent build guide](agent-build-guide.md)
+first. The environment and completed-build notes below describe the original
+checkout; they do not mean dependencies are included in a new clone.
 
 | Checkout | Upstream | Purpose |
 | --- | --- | --- |

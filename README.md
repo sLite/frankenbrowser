@@ -14,6 +14,7 @@ requires a browser-interface port, with selective reuse of Zen code and assets.
 - [Implementation status](docs/implementation-status.md): code, tests and next integration steps.
 - [Implementation plan](docs/implementation-plan.md): architecture, feature mapping, milestones, acceptance criteria.
 - [Source and build notes](docs/source-checkouts.md): revisions, prerequisites, next build steps.
+- [Agent build guide](docs/agent-build-guide.md): reconstruct, patch, build and verify from a fresh root-only clone.
 - [Weekly Brave upgrades](docs/upstream-upgrades.md): release selection, candidate builds, validation, promotion and rollback.
 - [RPM building and publishing](docs/rpm-publishing.md): validated packages and the private Gitea registry.
 - [Essentials](docs/essentials.md): workspace app tiles, editing, unloading and persistence.
@@ -62,6 +63,10 @@ These compile the actual C++ policy without requiring a Chromium build. The
 Chromium preference/service suite covers persistence and asynchronous deletion too.
 
 ## Build and launch the prototype
+
+Starting with only this repository? Follow the [agent build guide](docs/agent-build-guide.md)
+to fetch the pinned sources and apply the patches. An AI assistant can start at
+`AGENTS.md`; the Zen checkout is optional.
 
 With the pinned sources and dependencies initialized:
 
