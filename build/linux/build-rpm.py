@@ -14,11 +14,15 @@ def main():
     parser.add_argument('--jobs', type=int, default=6)
     parser.add_argument('--build-dir', default='frankenbrowser-rpm')
     parser.add_argument('--configuration', choices=['Static', 'Release'], default='Static')
+    parser.add_argument('--rpm-release', type=int, default=1,
+                        help='RPM release number; increment for fork changes at the same Brave version')
     parser.add_argument('--build-image', action='store_true')
     parser.add_argument('--full-brave-features', action='store_true')
     args = parser.parse_args()
     if args.jobs < 1 or not re.fullmatch(r'[A-Za-z0-9_-]+', args.build_dir):
         parser.error('positive jobs and a simple build directory name are required')
+    if args.rpm_release < 1:
+        parser.error('--rpm-release must be positive')
     if args.build_dir == 'frankenbrowser':
         parser.error('use a separate output directory to retain the current component build')
     root = Path(__file__).resolve().parents[2]
@@ -38,7 +42,8 @@ def main():
     subprocess.run([sys.executable, str(versioner), 'gen', str(version_file)], check=True)
     builder = root / 'build/linux/build-browser.py'
     common = [sys.executable, str(builder), '--configuration', args.configuration,
-              '--build-dir', args.build_dir, '--jobs', str(args.jobs), '--channel', 'release']
+              '--build-dir', args.build_dir, '--jobs', str(args.jobs), '--channel', 'release',
+              '--rpm-release', str(args.rpm_release)]
     if args.full_brave_features:
         common.append('--full-brave-features')
     first = [*common, '--verify']
@@ -48,13 +53,14 @@ def main():
     subprocess.run([*common, '--target', '//chrome/installer/linux:stable_rpm'],
                    cwd=root, check=True)
     output = root / 'brave/src/out' / args.build_dir
-    packages = sorted(output.glob(f'frankenbrowser-{version}-1.*.rpm'))
+    packages = sorted(output.glob(f'frankenbrowser-{version}-{args.rpm_release}.*.rpm'))
     if not packages:
         raise SystemExit('The RPM target returned without a Frankenbrowser RPM.')
     for package in packages:
-        name = subprocess.check_output(['rpm', '-qp', '--qf', '%{NAME}', str(package)], text=True)
-        if name != 'frankenbrowser':
-            raise SystemExit('The generated RPM has an unexpected package identity.')
+        metadata = subprocess.check_output(
+            ['rpm', '-qp', '--qf', '%{NAME}\n%{VERSION}\n%{RELEASE}\n', str(package)], text=True)
+        if metadata.splitlines() != ['frankenbrowser', version, str(args.rpm_release)]:
+            raise SystemExit('The generated RPM has an unexpected package identity or version.')
         print(package)
     print('Browser tests passed. Validate RPM installation and packaged startup before publishing.')
 

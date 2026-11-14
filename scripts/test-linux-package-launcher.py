@@ -2,6 +2,8 @@
 """Check the real installer layout and execute its rendered Linux launcher."""
 
 import argparse
+import contextlib
+import io
 import importlib.util
 import os
 from pathlib import Path
@@ -39,16 +41,17 @@ class PackageLauncherTest(unittest.TestCase):
                         'brave-browser/chromium-browser.info', common / 'chromium-browser.info')
         theme = output / 'installer/theme'
         theme.mkdir()
-        (theme / 'BRANDING').write_text('PRODUCT_FULLNAME=Frankenbrowser\n')
+        shutil.copyfile(CORE / 'app/theme/brave/BRANDING', theme / 'BRANDING')
         (output / 'installer/version.txt').write_text('MAJOR=158\nMINOR=1\nBUILD=102\nPATCH=8\n')
         self.output = output
         self.environment = os.environ.copy()
         self.environment['XDG_DATA_HOME'] = str(self.directory / 'xdg data')
 
-    def config(self, channel):
+    def config(self, channel, rpm_release=1):
         arguments = argparse.Namespace(
             branding='chromium', channel=channel, arch='amd64', target_os='linux',
-            build_time='1700000000', official=False, use_static_angle='false')
+            build_time='1700000000', official=False, use_static_angle='false',
+            frankenbrowser_rpm_release=rpm_release)
         # Upstream's tiny metadata parser relies on file-object cleanup.
         with warnings.catch_warnings():
             warnings.filterwarnings('ignore', category=ResourceWarning,
@@ -85,6 +88,26 @@ class PackageLauncherTest(unittest.TestCase):
                 self.assertEqual(len(destinations), len(set(destinations)))
                 self.assertEqual(sum(p == ('install_dir', 'frankenbrowser')
                                      for p in destinations), 1)
+
+    def test_rpm_release_reaches_real_spec_and_package_configuration(self):
+        config = self.config('stable', rpm_release=2)
+        self.assertEqual(config.package_release, '2')
+        self.assertEqual(config.version, '1.102.8')
+        spec = self.directory / 'package.spec'
+        installer.process_template(SRC / 'chrome/installer/linux/rpm/chrome.spec.template',
+                                   spec, config.get_template_context())
+        self.assertRegex(spec.read_text(), r'(?m)^Release\s*:\s*2$')
+
+    def test_rpm_release_parser_rejects_invalid_versions(self):
+        parser = installer.parse_common_args()
+        arguments = ['-a', 'amd64', '-b', '1700000000', '-c', 'stable',
+                     '-d', 'chromium', '-o', str(self.output), '-t', 'linux']
+        parsed = parser.parse_args([*arguments, '--frankenbrowser-rpm-release', '2'])
+        self.assertEqual(parsed.frankenbrowser_rpm_release, 2)
+        for release in ['0', '-1', '1.2', '2/../1']:
+            with self.subTest(release=release), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    parser.parse_args([*arguments, '--frankenbrowser-rpm-release', release])
 
     def test_native_command_symlink_points_at_separate_wrapper(self):
         for channel in ['stable', 'dev']:

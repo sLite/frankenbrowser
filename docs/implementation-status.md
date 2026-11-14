@@ -3,8 +3,9 @@
 Frankenbrowser now has a native Brave implementation of isolated workspaces,
 behind the `FrankenbrowserWorkspaces` development feature. This is an experimental
 browser fork. Linux component and non-component builds, focused native integration
-tests and sandboxed desktop checks passed. RPM 1.102.8-1 installed and passed its
-workspace checks in a fresh openSUSE Tumbleweed container on 2026-11-14.
+tests and sandboxed desktop checks passed. RPM 1.102.8-2 upgraded the previous
+release and passed installed workspace/Essentials checks in an isolated openSUSE
+Tumbleweed container on 2026-11-14.
 The broader Zen interface remains ahead.
 
 ## Implemented
@@ -116,20 +117,22 @@ Passed:
   order, and Home/Work pages kept separate cookies and visibility. The final
   component build/test log is `artifacts/essentials-build-final.log`; desktop
   evidence is under `artifacts/essentials-validation/`.
-- Four build-readiness and ten development-launcher checks. The launcher rejects
+- Five build-readiness and ten development-launcher checks. The launcher rejects
   unfinished/failed builds before touching a profile, preventing resource/executable
   mismatches during a rebuild.
 - Live installation of Bitwarden 2026.10.2 through the normal Chrome Web Store
   permission prompt in a separate test profile, followed by its native popup
   loading successfully. Its update request redirected to Google's download
   service and returned HTTP 200; no vault account was used.
-- Eight package-launcher checks exercise the actual installer configuration for
+- Ten package-launcher checks exercise the actual installer configuration for
   stable/beta/dev/nightly, non-overlapping binary and wrapper paths, command/menu
   targets, feature merging, custom data paths and process exit codes. The real GN
   packaging-file staging target also passed. A staged wrapper launched the
   existing component executable, loaded a test page and initialized a workspace
   without the Python helper. Icon registration runs the real xdg-utils program
   against a disposable icon directory.
+  Release-number checks render the real RPM spec and reject invalid values;
+  the GN output filename and installer receive the selected release together.
 - A separate non-component `Static` browser build passed the same native suites.
   The resulting RPM installed with its dependencies in fresh openSUSE Tumbleweed.
   Its command and desktop entry resolved to the native shell launcher, icons
@@ -139,6 +142,13 @@ Passed:
   tabs and cookies separate, and preserved both login identities across restart.
   Chromium reported namespace and seccomp sandboxing enabled. The validation
   container had no source tree or build directories mounted.
+- Release 2 passed a real RPM upgrade from 1.102.8-1 before its installed-browser
+  checks. Installed Essentials stayed unloaded until clicked, reused live pages,
+  preserved separate workspace cookies through close/reopen, and restored both
+  workspace apps across restart without duplicates. Desktop inspection confirmed
+  the wider workspace popup and removal of the redundant footer menu. Evidence
+  is under `artifacts/rpm-release-2-validation/`, with the complete build log at
+  `artifacts/rpm-release-2-build.log`.
 
 Initial runtime validation exposed and fixed late workspace-factory registration,
 missing blank-tab partitions and loss of the partition during WebUI restoration.
@@ -174,6 +184,8 @@ directory; `--profile` retains separate test directories under `profiles/`.
 Existing profiles are not migrated automatically. The feature is disabled by
 default in ordinary upstream Brave launches.
 
-Essentials are included in the latest component development build. The previously
-published RPM 1.102.8-1 predates this feature; no replacement RPM was published as
-part of this change.
+Essentials and the latest workspace UI are included in validated RPM 1.102.8-2,
+published to the configured Gitea registry with remote header/payload verification.
+The original release 1 remains available. Release 2's local SHA256 is
+`213e47b86bbb8d9b4a77774a5bbb1434e8a770364724669c4aed3501e640c79b`;
+its implementation is `4946ef6faac4ca30add2046cbbac796f55eb5088`.

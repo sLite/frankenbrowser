@@ -14,6 +14,7 @@ def main():
     parser.add_argument('--configuration', choices=['Component', 'Static', 'Release'], default='Component')
     parser.add_argument('--build-dir', default='frankenbrowser')
     parser.add_argument('--channel', choices=['release', 'beta', 'dev', 'nightly'])
+    parser.add_argument('--rpm-release', type=int, help='Positive RPM release number')
     parser.add_argument('--target', help='Optional comma-separated Brave build targets')
     parser.add_argument('--build-image', action='store_true')
     parser.add_argument('--verify', action='store_true',
@@ -23,6 +24,8 @@ def main():
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error('--jobs must be positive')
+    if args.rpm_release is not None and args.rpm_release < 1:
+        parser.error('--rpm-release must be positive')
     if not re.fullmatch(r'[A-Za-z0-9_-]+', args.build_dir):
         parser.error('--build-dir must be a simple directory name')
     root = Path(__file__).resolve().parents[2]
@@ -40,6 +43,8 @@ def main():
              '--use_remoteexec', 'false', '--ninja', f'j:{args.jobs}']
     if args.channel:
         build += ['--channel', args.channel]
+    if args.rpm_release is not None:
+        build += ['--gn', f'frankenbrowser_rpm_release:{args.rpm_release}']
     if not args.full_brave_features:
         for feature in ['enable_ai_chat', 'enable_brave_wallet',
                         'enable_brave_rewards', 'enable_brave_news', 'enable_playlist']:

@@ -45,6 +45,11 @@ class BuildReadinessTest(unittest.TestCase):
         self.assertEqual(status, 'ready')
         self.assertEqual(len(calls), 1)
 
+    def test_rpm_release_is_forwarded_to_gn(self):
+        status, calls = self.run_build(['--rpm-release', '2'])
+        self.assertEqual(status, 'ready')
+        self.assertIn('frankenbrowser_rpm_release:2', calls[0])
+
     def test_failed_build_stays_blocked(self):
         status, _ = self.run_build(fail_call=1)
         self.assertEqual(status, 'failed')

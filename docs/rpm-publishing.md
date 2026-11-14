@@ -57,8 +57,11 @@ the pinned upstream version generator, then uses a non-component `Static` config
 packaging and `out/frankenbrowser-rpm`. It first builds the browser and focused
 workspace suites, waits for those tests, then builds
 `//chrome/installer/linux:stable_rpm`. Its output is
-`frankenbrowser-<version>-1.<architecture>.rpm` in that output directory. For an
-official optimized configuration use `--configuration Release` and validate that
+`frankenbrowser-<version>-<release>.<architecture>.rpm` in that output directory.
+The release defaults to `1`; use `--rpm-release 2` for the current fork update
+at Brave 1.102.8. The GN output filename and RPM spec receive the same release
+number, and the helper verifies the resulting package's version and release.
+For an official optimized configuration use `--configuration Release` and validate that
 configuration separately. Optional product features follow the development
 helper's defaults unless `--full-brave-features` is supplied.
 
@@ -110,6 +113,14 @@ and sandboxed startup validation remain required before publishing.
 The initial RPM Release is `1`. If a different fork artifact keeps the same
 Brave version, give it a new RPM Release through the pinned packaging pipeline.
 Never delete the previous published package to reuse an identity.
+
+```sh
+python3 build/linux/build-rpm.py --jobs 16 --rpm-release 2
+```
+
+Increment again for another changed artifact at this Brave version. A new Brave
+version can start at Release `1`. Retain the release argument when rebuilding or
+retrying packaging; old RPMs remain in the output directory.
 
 ## Validate the packaged artifact
 

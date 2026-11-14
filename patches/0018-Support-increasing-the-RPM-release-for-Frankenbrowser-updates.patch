@@ -1,0 +1,177 @@
+From 4946ef6faac4ca30add2046cbbac796f55eb5088 Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Sat, 14 Nov 2026 01:01:01 +0100
+Subject: [PATCH] Support increasing the RPM release for Frankenbrowser updates
+
+---
+ build/config.gni                              |  1 +
+ .../installer/linux/common/installer.py       | 23 ++++++++++++
+ patches/chrome-installer-linux-BUILD.gn.patch | 37 ++++++++++++-------
+ 3 files changed, 47 insertions(+), 14 deletions(-)
+
+diff --git a/build/config.gni b/build/config.gni
+index e820ccd11..a476e781c 100644
+--- a/build/config.gni
++++ b/build/config.gni
+@@ -21,6 +21,7 @@ declare_args() {
+ 
+   brave_product_name = "brave"
+   brave_exe = ""
++  frankenbrowser_rpm_release = 1
+   target_android_output_format = ""
+   brave_android_keystore_path = "."
+   brave_android_keystore_name = ""
+diff --git a/chromium_src/chrome/installer/linux/common/installer.py b/chromium_src/chrome/installer/linux/common/installer.py
+index cd253a84b..66f8bd944 100644
+--- a/chromium_src/chrome/installer/linux/common/installer.py
++++ b/chromium_src/chrome/installer/linux/common/installer.py
+@@ -6,6 +6,29 @@
+ import override_utils
+ 
+ 
++def _positive_rpm_release(value):
++    if not re.fullmatch(r"[1-9][0-9]*", value):
++        raise argparse.ArgumentTypeError("RPM release must be a positive integer")
++    return int(value)
++
++
++@override_utils.override_function(globals())
++def parse_common_args(original_function, parser=None):
++    parser = original_function(parser)
++    parser.add_argument(
++        "--frankenbrowser-rpm-release", type=_positive_rpm_release, default=1
++    )
++    return parser
++
++
++@override_utils.override_method(InstallerConfig)
++def from_args(cls, original_method, args, output_dir, package_format):
++    config = original_method(args, output_dir, package_format)
++    if package_format == PackageFormat.RPM:
++        config.package_release = str(getattr(args, "frankenbrowser_rpm_release", 1))
++    return config
++
++
+ @override_utils.override_function(globals())
+ def _process_template_includes(original_function, input_file, include_stack):
+     content = original_function(input_file, include_stack)
+diff --git a/patches/chrome-installer-linux-BUILD.gn.patch b/patches/chrome-installer-linux-BUILD.gn.patch
+index 1a750dbfa..dfe63c0c0 100644
+--- a/patches/chrome-installer-linux-BUILD.gn.patch
++++ b/patches/chrome-installer-linux-BUILD.gn.patch
+@@ -1,5 +1,5 @@
+ diff --git a/chrome/installer/linux/BUILD.gn b/chrome/installer/linux/BUILD.gn
+-index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..7040f219ac946b83b20e1afba3c6b947bfae1971 100644
++index 2a75b4c07d1e7..8ef845b1dfb9d 100644
+ --- a/chrome/installer/linux/BUILD.gn
+ +++ b/chrome/installer/linux/BUILD.gn
+ @@ -2,6 +2,7 @@
+@@ -20,16 +20,17 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..7040f219ac946b83b20e1afba3c6b947
+  packaging_files_binaries = packaging_files_executables + packaging_files_shlibs
+  
+  # TODO(mmoss) Any convenient way to get all the relevant build files?
+-@@ -115,6 +119,8 @@ packaging_files = packaging_files_binaries + [
++@@ -115,6 +119,9 @@ packaging_files = packaging_files_binaries + [
+                      "$root_out_dir/MEIPreload/manifest.json",
+                      "$root_out_dir/MEIPreload/preloaded_data.pb",
+                    ]
+-+packaging_files += [ "//brave/chromium_src/chrome/installer/linux/common/installer.py" ]
+++packaging_files +=
+++    [ "//brave/chromium_src/chrome/installer/linux/common/installer.py" ]
+ +
+  if (enable_swiftshader) {
+    packaging_files += [ "$root_out_dir/vk_swiftshader_icd.json" ]
+  }
+-@@ -210,6 +216,10 @@ action("merge_rpm_dependencies") {
++@@ -210,6 +217,10 @@ action("merge_rpm_dependencies") {
+  strip_binary("strip_chrome_binary") {
+    binary_input = "$root_out_dir/chrome"
+    deps = [ "//chrome" ]
+@@ -40,7 +41,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..7040f219ac946b83b20e1afba3c6b947
+  }
+  
+  strip_binary("strip_chrome_crashpad_handler") {
+-@@ -225,6 +235,10 @@ strip_binary("strip_chrome_management_service") {
++@@ -225,6 +236,10 @@ strip_binary("strip_chrome_management_service") {
+  strip_binary("strip_chrome_sandbox") {
+    binary_input = "$root_out_dir/chrome_sandbox"
+    deps = [ "//sandbox/linux:chrome_sandbox" ]
+@@ -51,7 +52,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..7040f219ac946b83b20e1afba3c6b947
+  }
+  
+  # On ChromeOS, system services depend on real ANGLE libraries rather than dummy
+-@@ -378,6 +392,8 @@ copy("common_packaging_files") {
++@@ -378,6 +393,8 @@ copy("common_packaging_files") {
+    }
+  
+    outputs = [ "$root_out_dir/installer/common/{{source_file_part}}" ]
+@@ -60,7 +61,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..7040f219ac946b83b20e1afba3c6b947
+  }
+  
+  copy("deb_packaging_files") {
+-@@ -484,6 +500,7 @@ group("installer_deps") {
++@@ -484,6 +501,7 @@ group("installer_deps") {
+      ":theme_files",
+      "//chrome",
+    ]
+@@ -68,7 +69,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..7040f219ac946b83b20e1afba3c6b947
+    public_deps += [
+      "//chrome:packed_resources",
+      "//chrome/browser/enterprise/connectors/device_trust/key_management/installer/management_service:chrome_management_service",
+-@@ -561,11 +578,16 @@ group("installer_deps") {
++@@ -561,11 +579,16 @@ group("installer_deps") {
+  template("linux_package") {
+    assert(defined(invoker.channel))
+    channel = invoker.channel
+@@ -85,34 +86,42 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..7040f219ac946b83b20e1afba3c6b947
+    }
+  
+    deb_target_name = "${target_name}_deb"
+-@@ -576,6 +598,12 @@ template("linux_package") {
++@@ -576,6 +599,13 @@ template("linux_package") {
+  
+      inputs = packaging_files
+      outputs = [ "$root_out_dir/${package}-${channel}_${chrome_version_full}-1_${deb_arch}.deb" ]
+ +    outputs = []
+ +    if (channel == "stable") {
+-+      outputs = [ "$root_out_dir/${package}_${chrome_version_full}_${deb_arch}.deb" ]
+++      outputs =
+++          [ "$root_out_dir/${package}_${chrome_version_full}_${deb_arch}.deb" ]
+ +    } else {
+ +      outputs = [ "$root_out_dir/${package}-${channel}_${chrome_version_full}_${deb_arch}.deb" ]
+ +    }
+  
+      args = [
+        "-a",
+-@@ -614,6 +642,10 @@ template("linux_package") {
++@@ -613,9 +643,15 @@ template("linux_package") {
++       script = "rpm/build.py"
+  
+        inputs = packaging_files
+-       outputs = [ "$root_out_dir/${package}-${channel}-${chrome_version_full}-1.${rpm_arch}.rpm" ]
++-      outputs = [ "$root_out_dir/${package}-${channel}-${chrome_version_full}-1.${rpm_arch}.rpm" ]
+++      outputs = [ "$root_out_dir/${package}-${channel}-${chrome_version_full}-${frankenbrowser_rpm_release}.${rpm_arch}.rpm" ]
+ +      if (channel == "stable") {
+ +        outputs = []
+-+        outputs = [ "$root_out_dir/${package}-${chrome_version_full}-1.${rpm_arch}.rpm" ]
+++        outputs = [ "$root_out_dir/${package}-${chrome_version_full}-${frankenbrowser_rpm_release}.${rpm_arch}.rpm" ]
+ +      }
+  
+        args = [
+++        "--frankenbrowser-rpm-release",
+++        "$frankenbrowser_rpm_release",
+          "-a",
+-@@ -718,3 +750,6 @@ if (!is_chromeos) {
++         rpm_arch,
++         "-b",
++@@ -718,3 +754,7 @@ if (!is_chromeos) {
+      }
+    }
+  }
+++
+ +linux_package("nightly") {
+ +  channel = "nightly"
+ +}
+-- 
+2.56.0
+
