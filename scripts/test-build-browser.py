@@ -63,6 +63,19 @@ class BuildReadinessTest(unittest.TestCase):
         self.assertNotIn('dcheck_always_on:false', calls[0])
         self.assertNotIn('enable_expensive_dchecks:false', calls[0])
 
+    def test_every_build_uses_public_component_updater(self):
+        for arguments in [(), ('--full-brave-features',), ('--configuration', 'Static')]:
+            with self.subTest(arguments=arguments):
+                _, calls = self.run_build(arguments)
+                self.assertIn('updater_prod_endpoint:'
+                              'https://update.googleapis.com/service/update2/json', calls[0])
+
+    def test_default_build_disables_brave_hosted_features(self):
+        _, calls = self.run_build()
+        for feature in ['enable_tor', 'enable_psst', 'enable_brave_stats_updater',
+                        'enable_local_ai']:
+            self.assertIn(f'{feature}:false', calls[0])
+
     def test_failed_build_stays_blocked(self):
         status, _ = self.run_build(fail_call=1)
         self.assertEqual(status, 'failed')

@@ -8,6 +8,9 @@ import re
 import subprocess
 
 
+CHROMIUM_UPDATER_ENDPOINT = 'https://update.googleapis.com/service/update2/json'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--jobs', type=int, default=6)
@@ -52,8 +55,12 @@ def main():
         build += ['--gn', f'frankenbrowser_rpm_release:{args.rpm_release}']
     if not args.full_brave_features:
         for feature in ['enable_ai_chat', 'enable_brave_wallet',
-                        'enable_brave_rewards', 'enable_brave_news', 'enable_playlist']:
+                        'enable_brave_rewards', 'enable_brave_news', 'enable_playlist',
+                        'enable_tor', 'enable_psst', 'enable_brave_stats_updater',
+                        'enable_local_ai']:
             build += ['--gn', f'{feature}:false']
+    # Brave's component server rejects builds without its private service key.
+    build += ['--gn', f'updater_prod_endpoint:{CHROMIUM_UPDATER_ENDPOINT}']
     # Brave's CLI expects Ninja-qualified names, without GN's leading //.
     targets = ([target.removeprefix('//') for target in args.target.split(',')]
                if args.target else ['brave'])

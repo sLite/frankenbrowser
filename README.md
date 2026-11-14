@@ -89,6 +89,14 @@ its full name and shortcut. This prototype retains Brave's branding and UI found
 the broader Zen interface port remains ahead. See the build notes for details
 and the implementation status for current limitations.
 
+Brave's component server requires a private key, so Frankenbrowser updates
+Chromium components from Google's public updater and disables Brave-hosted
+features: Shields ad blocking, Tor, debounce, webcompat exceptions and Brave's
+MV2 extension toggles. Safe Browsing is currently unavailable. For DRM video,
+enable Widevine in `brave://settings/extensions` and restart. Shields keeps
+fingerprinting, cookie and script protection; use an extension such as
+uBlock Origin Lite for ad blocking.
+
 Right-click a website tab and choose **Add to Essentials** to make a saved tile
 above the vertical tab list. Each workspace owns its tiles and their login
 container. See [Essentials](docs/essentials.md) for editing, resetting and unloading.

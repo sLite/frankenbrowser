@@ -65,7 +65,8 @@ The broader Zen interface remains ahead.
 - Native tab layout and visibility, keyboard traversal, MRU cycling, open-tab
   search and omnibox open-tab results project the active workspace. Switching
   preserves live WebContents and remembers the selected tab per window/workspace.
-  Semantic tab search also filters its inputs and discards results after a switch.
+  Semantic tab search also filters its inputs and discards results after a switch
+  in builds with local AI (`--full-brave-features`).
 - Single-tab and bulk close paths leave a replacement in the current workspace.
   Bulk close and duplicate-tab commands filter out other workspaces. Workspace
   deletion uses a separate path that closes all of its owned tabs and popups.
@@ -77,9 +78,24 @@ The broader Zen interface remains ahead.
   remain tombstones so stale session state cannot revive their identity.
 - Builds without Brave service credentials use Chromium's public Chrome Web Store
   endpoint for extension installation and updates. Brave's private extension
-  proxy requires authentication and otherwise returns HTTP 403. Browser component
-  update configuration is separate. Standard extension signature and permission
-  checks remain enabled.
+  proxy requires authentication and otherwise returns HTTP 403. Standard
+  extension signature and permission checks remain enabled.
+- Component updates use Chromium's public updater (`updater_prod_endpoint`), so
+  CRLSet, PKI metadata, file-type policies, safety tips and Chromium's other
+  allowed components stay current. Without Brave service credentials, Brave-hosted
+  components are not registered, and component packages and spell-check
+  dictionaries download from Google's CDN instead of Brave's key-protected
+  redirector, so no request reaches Brave's component server.
+  Features that only work with their data are off: Shields ad/tracker blocking
+  controls and filter-list settings are hidden, and the element picker, webcompat
+  exceptions, debounce and Brave's MV2 extension toggles are disabled. HTTPS
+  upgrades no longer wait for Brave's exception list; they upgrade every host and
+  fall back to HTTP. Fingerprinting, cookie, storage and script protections remain.
+  The build helper disables Tor, PSST, Brave's usage ping and local AI
+  (semantic history/tab search). Widevine installs from Google after
+  opting in under Settings → Extensions and restarting. Safe Browsing and network
+  geolocation still route to Brave's key-protected proxies and do not work. Use an
+  extension such as uBlock Origin Lite for ad blocking.
 - Profile-owned extension UI pages and popups can load without a workspace
   container, as browser settings already do. Website navigations still require
   a ready workspace identity; extensions and their own settings remain shared
@@ -116,18 +132,24 @@ Passed:
   Settings checks cover real container IDs, live changes from other controls,
   persistent name/icon edits, atomic reorder validation, legacy mutation guards,
   cancelled deletion, cleanup failure/retry, busy state and unavailable services.
-- 29 focused native browser checks (including PRE_/restart pairs) for
+- 34 focused native browser checks (including PRE_/restart pairs) for
   automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.
   A PRE_/restart pair checks that the active workspace and both login identities
-  survive a browser restart; semantic search has a switch-during-query test.
+  survive a browser restart; semantic search has a switch-during-query test
+  (built only with local AI).
   Native accelerator dispatch checks numbered workspace selection, absent
   positions and the ninth workspace with ten available. Footer checks cover
   visible button bounds, clicking, active styling, saved ordering and the tab
   viewport reserved above it. The restart pair also verifies saved order.
   Extension checks cover the public update endpoint in a build without Brave
   service credentials and a real installed test extension's native popup.
+  Keyless-service checks cover skipped Brave-hosted component registration,
+  the component update source, Google downloads bypassing Brave's redirector,
+  disabled list-dependent features and HTTPS upgrades without Brave's exception
+  list. A headless check installed all ten Chromium components and the en-US
+  spell-check dictionary from Google.
   Linux package-channel checks verify independent default profile directories,
   including stable builds with `is_official_build=false`.
   Essentials checks cover reuse/reset/unload/demotion, separate workspace cookies,
@@ -151,7 +173,7 @@ Passed:
   order, and Home/Work pages kept separate cookies and visibility. The final
   component build/test log is `artifacts/essentials-build-final.log`; desktop
   evidence is under `artifacts/essentials-validation/`.
-- Seven build-readiness and ten development-launcher checks. The launcher rejects
+- Nine build-readiness and ten development-launcher checks. The launcher rejects
   unfinished/failed builds before touching a profile, preventing resource/executable
   mismatches during a rebuild.
 - Workspace icon desktop checks cover creating/editing, mouse and keyboard icon

@@ -37,7 +37,7 @@ def main():
                    str(artifacts / (target + '-summary.json'))]
         if target == 'workspace_browser_tests':
             command = ['xvfb-run', '-a', *command,
-                       '--gtest_filter=WorkspaceBrowserTest.*',
+                       '--gtest_filter=WorkspaceBrowserTest.*:KeylessServicesBrowserTest.*',
                        '--test-launcher-batch-limit=1', '--ozone-platform=x11']
         commands.append(shlex.join(command))
     private_files = []

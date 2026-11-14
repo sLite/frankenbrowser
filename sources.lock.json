@@ -24,7 +24,7 @@
     "chromium": {
       "version": "158.0.8127.37",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized; workspace-managed settings, private-window and DevTools fixes passed component suites and isolated desktop checks; latest published RPM 1.102.8-3 uses implementation 6ba40cd891814f98dd450b27205042bdd5709391",
+      "status": "source, DEPS and pinned toolchains synchronized; keyless component/service changes passed component suites and a headless component/dictionary download check; latest published RPM 1.102.8-3 uses implementation 6ba40cd891814f98dd450b27205042bdd5709391",
       "revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4"
     },
     "firefox": {
@@ -36,7 +36,7 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "550288e5b3a6d47c52e6d0620f5e80f4b965e897",
+    "revision": "0b9f0238db1153eedfe542cce95f488fe9b90f71",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
@@ -58,7 +58,8 @@
       "patches/0018-Support-increasing-the-RPM-release-for-Frankenbrowser-updates.patch",
       "patches/0019-Add-selectable-workspace-icons-with-full-name-hover-tooltips.patch",
       "patches/0020-Manage-workspace-owned-containers-through-browser-settings.patch",
-      "patches/0021-Preserve-native-private-windows-and-DevTools-with-isolated-workspaces.patch"
+      "patches/0021-Preserve-native-private-windows-and-DevTools-with-isolated-workspaces.patch",
+      "patches/0022-Use-Chromium-update-services-in-builds-without-Brave-service-credentials.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }

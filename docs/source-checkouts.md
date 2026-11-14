@@ -60,8 +60,12 @@ The helper does not disable the browser sandbox. JSON launcher summaries are
 written under `artifacts/tests/frankenbrowser/` for the default build directory.
 
 This component build keeps symbols at level 1 and disables optional AI Chat,
-Wallet, Rewards, News and Playlist features to reduce development build cost.
-Use `--full-brave-features` for a build with upstream product defaults. Component
+Wallet, Rewards, News and Playlist features to reduce development build cost,
+plus Brave-server features that reject builds without Brave's private key: Tor,
+PSST, the usage ping and local AI models.
+Use `--full-brave-features` for a build with upstream product defaults. Every
+build sets `updater_prod_endpoint` to Chromium's public updater, because Brave's
+server rejects builds without Brave's private service key. Component
 builds are for development; benchmark a comparable optimized configuration before
 making any performance claim against Zen.
 
