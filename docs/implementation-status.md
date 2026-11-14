@@ -46,6 +46,20 @@ The broader Zen interface remains ahead.
   Icon choices persist as optional version-2 display metadata. Missing, unknown
   or malformed icon metadata falls back to a folder without replacing a workspace
   or container. Existing workspaces start with that default until edited.
+- Workspaces can have an optional color: no color or one of twelve presets
+  spaced evenly by hue. While a colored workspace is active, every normal window
+  of the profile derives its theme from that color, overriding an installed
+  theme; in dark mode it uses Brave's darker surfaces, slightly lifted so the
+  hue stays visible. Tab hover backgrounds, outlines and focus rings take the
+  workspace hue; workspace tabs skip Brave's container accent, which would
+  repeat the workspace in a fixed container color. Essentials tiles follow the
+  vertical tabs: the selected tile uses the active tab's background, hovered
+  tiles the tab hover color, and the others share the pinned tabs' outline and
+  side margin. Switching to an uncolored workspace restores the normal theme.
+  The address bar's container chip shows the workspace's icon, tinted with the
+  theme's workspace-derived tonal colors, or in the neutral chip style when the
+  workspace has no color. Colors persist as optional `#rrggbb` metadata; invalid
+  values are dropped without affecting the workspace.
 - Ctrl+1 through Ctrl+9 selects the corresponding workspace in the saved order,
   replacing numbered tab selection when isolated workspaces are enabled.
   Workspace row menus offer Move earlier / Move later; reordering preserves
@@ -119,9 +133,9 @@ The branch is `frankenbrowser`; the root repository retains exported commits in
 
 Passed:
 
-- 17 production policy scenarios, compiled with warnings as errors, using both
+- 18 production policy scenarios, compiled with warnings as errors, using both
   GCC and Clang with AddressSanitizer/UndefinedBehaviorSanitizer.
-- 18 real Chromium preference/service tests, covering persistent identity,
+- 20 real Chromium preference/service tests, covering persistent identity,
   deletion ordering, cancellation, cleanup retries, corruption and startup
   recovery of an interrupted deletion, reorder persistence and mutation blocking.
   Essentials tests cover preference migration/backup, malformed records, saved
@@ -137,7 +151,7 @@ Passed:
   Settings checks cover real container IDs, live changes from other controls,
   persistent name/icon edits, atomic reorder validation, legacy mutation guards,
   cancelled deletion, cleanup failure/retry, busy state and unavailable services.
-- 39 focused native browser checks (including PRE_/restart pairs) for
+- 47 focused native browser checks (including PRE_/restart pairs) for
   automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.
@@ -158,6 +172,15 @@ Passed:
   Pinned-address checks cover recording on pin, the tab context menu, resetting,
   adopting the current page, clearing on unpin, Essentials' saved address,
   adoption by previously pinned tabs and a PRE_/restart pair.
+  Workspace color checks cover the native swatch picker, that switching
+  between colored workspaces changes the window's rendered toolbar and frame
+  colors and restores the normal theme, that every preset renders distinct
+  dark-mode frame, hover and focus hues, and the chip's workspace lookup.
+  A vertical-tab check ensures live, hidden Essentials do not clip the first
+  unpinned tab, and another that the strip keeps its position when the new tab
+  page's bookmark bar appears. Workspace tabs are checked to skip Brave's
+  container accent, and Essentials tiles to share pinned tabs' edges, outline
+  and hover color.
   Linux package-channel checks verify independent default profile directories,
   including stable builds with `is_official_build=false`.
   Essentials checks cover reuse/reset/unload/demotion, separate workspace cookies,
@@ -262,8 +285,9 @@ implementation:
   still belong to the shared browser profile. Selected-tab memory is currently
   per process, while the workspace registry and active identity persist.
 - Pins and Essentials are filtered by identity. Zen-style Glance/Split View,
-  workspace colors, compact chrome and the broader Zen customization model
-  are later milestones.
+  compact chrome and the broader Zen customization model are later
+  milestones. Workspace colors tint the theme rather than painting Zen-style
+  gradients.
 - Full visual/accessibility review and performance measurement remain pending.
 
 The launcher enables the feature and normally uses

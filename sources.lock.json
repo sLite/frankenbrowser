@@ -24,7 +24,7 @@
     "chromium": {
       "version": "158.0.8127.37",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized; keyless component/service changes passed component suites and a headless component/dictionary download check; latest published RPM 1.102.8-3 uses implementation 6ba40cd891814f98dd450b27205042bdd5709391",
+      "status": "source, DEPS and pinned toolchains synchronized; keyless component/service changes passed component suites and a headless component/dictionary download check; pinned addresses, workspace colors and the vertical-tab clipping and position fixes passed component suites; latest published RPM 1.102.8-3 uses implementation 6ba40cd891814f98dd450b27205042bdd5709391",
       "revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4"
     },
     "firefox": {
@@ -36,7 +36,7 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "addba0acb4127a2af70e36f25fdd86f5b7b9794c",
+    "revision": "9c1e53bad0f6d9bbfb79664db6d634d1d101a207",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
@@ -60,7 +60,10 @@
       "patches/0020-Manage-workspace-owned-containers-through-browser-settings.patch",
       "patches/0021-Preserve-native-private-windows-and-DevTools-with-isolated-workspaces.patch",
       "patches/0022-Use-Chromium-update-services-in-builds-without-Brave-service-credentials.patch",
-      "patches/0023-Add-pinned-addresses-for-pinned-tabs-and-Essentials.patch"
+      "patches/0023-Add-pinned-addresses-for-pinned-tabs-and-Essentials.patch",
+      "patches/0024-Tint-browser-windows-with-optional-workspace-colors.patch",
+      "patches/0025-Keep-hidden-pinned-tabs-from-clipping-the-first-vertical-tab.patch",
+      "patches/0026-Keep-vertical-tabs-still-when-the-bookmark-bar-appears-on-Linux.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }

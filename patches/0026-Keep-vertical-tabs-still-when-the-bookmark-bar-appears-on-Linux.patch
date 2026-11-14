@@ -1,0 +1,108 @@
+From 9c1e53bad0f6d9bbfb79664db6d634d1d101a207 Mon Sep 17 00:00:00 2001
+From: Daniel Selinger <d.selinger@sourcy.io>
+Date: Sat, 14 Nov 2026 23:47:40 +0100
+Subject: [PATCH] Keep vertical tabs still when the bookmark bar appears on
+ Linux
+
+On the new tab page the bookmark bar sits next to the vertical tab strip and
+the toolbar separator moves below it, so the strip started one pixel higher
+than on other pages and jumped when switching tabs. Brave compensated with a
+border inset on the strip's host, which was compiled out on Linux and is
+ignored by the strip container, which positions itself from the host's
+bounds. Start the host below the separator's height instead.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../frankenbrowser/workspace_browsertest.cc   | 28 ++++++++++++++++++
+ .../brave_browser_view_tabbed_layout_impl.cc  | 29 ++++++++-----------
+ 2 files changed, 40 insertions(+), 17 deletions(-)
+
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+index eba829918b8..438c334ba6d 100644
+--- a/browser/frankenbrowser/workspace_browsertest.cc
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -1078,6 +1078,34 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+   ASSERT_TRUE(Exec(contents, "window.onbeforeunload=null;"));
+ }
+ 
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       VerticalTabsKeepPositionAcrossNewTabAndPage) {
++  browser()->GetProfile()->GetPrefs()->SetBoolean(
++      brave_tabs::kVerticalTabsEnabled, true);
++  auto* page = OpenTab();
++  ASSERT_TRUE(AddTabToEssentials(page));
++  // The new tab page shows the bookmark bar next to the vertical tabs.
++  ui_test_utils::NavigateToURLWithDisposition(
++      browser(), GURL("chrome://newtab/"),
++      WindowOpenDisposition::kNewForegroundTab,
++      ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP);
++  auto* blank = browser()->GetTabStripModel()->GetActiveWebContents();
++  auto* content = OpenTab();
++  auto* view = BraveBrowserView::GetBrowserViewForBrowser(browser());
++  auto* essentials = view->vertical_tab_strip_container_view()
++                         ->vertical_tab_strip_region_view()
++                         ->essentials_for_testing();
++  auto* model = browser()->GetTabStripModel();
++  const auto top_for = [&](content::WebContents* contents) {
++    model->ActivateTabAt(model->GetIndexOfWebContents(contents));
++    views::test::RunScheduledLayout(view);
++    return essentials->GetBoundsInScreen().y();
++  };
++  const int on_new_tab = top_for(blank);
++  EXPECT_EQ(top_for(content), on_new_tab);
++  EXPECT_EQ(top_for(blank), on_new_tab);
++}
++
+ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+                        HiddenEssentialTabsDoNotClipTheFirstVerticalTab) {
+   browser()->GetProfile()->GetPrefs()->SetBoolean(
+diff --git a/browser/ui/views/frame/layout/brave_browser_view_tabbed_layout_impl.cc b/browser/ui/views/frame/layout/brave_browser_view_tabbed_layout_impl.cc
+index b2794f0ccd8..caad93c378b 100644
+--- a/browser/ui/views/frame/layout/brave_browser_view_tabbed_layout_impl.cc
++++ b/browser/ui/views/frame/layout/brave_browser_view_tabbed_layout_impl.cc
+@@ -516,7 +516,15 @@ void BraveBrowserViewTabbedLayoutImpl::CalculateBraveVerticalTabStripLayout(
+       CHECK(views().bookmark_bar);
+       auto* bookmark_layout = layout.GetLayoutFor(views().bookmark_bar);
+       CHECK(bookmark_layout);
+-      return bookmark_layout->bounds.y();
++      // The separator now sits below the bookmark bar instead of above the
++      // strip. Start below where it would be so the strip doesn't move when
++      // switching between tabs with and without the bookmark bar. The strip
++      // container positions itself from the host's bounds, so a border inset
++      // on the host would not move it.
++      return bookmark_layout->bounds.y() +
++             (views().top_container_separator
++                  ? views().top_container_separator->GetPreferredSize().height()
++                  : 0);
+     }
+ 
+     if (delegate().IsInfobarVisible()) {
+@@ -723,22 +731,9 @@ void BraveBrowserViewTabbedLayoutImpl::UpdateInsetsForVerticalTabStrip() {
+     return;
+   }
+ 
+-  gfx::Insets insets;
+-#if !BUILDFLAG(IS_LINUX)
+-  // When the bookmark bar is adjacent to the tabstrip, the separator between
+-  // the bookmark bar and the content area will also be adjacent, instead of
+-  // above. In order to avoid tabstrip position changes when switching to a
+-  // different tab, add some spacing as if the separator were above and
+-  // invisible.
+-  if (views().top_container_separator &&
+-      ShouldPushBookmarkBarForVerticalTabs()) {
+-    insets.set_top(
+-        views().top_container_separator->GetPreferredSize().height());
+-  }
+-#endif  // BUILDFLAG(IS_LINUX)
+-
+-  views().vertical_tab_strip_host->SetBorder(
+-      insets.IsEmpty() ? nullptr : views::CreateEmptyBorder(insets));
++  // The separator spacing next to the bookmark bar is part of the host's
++  // bounds (see CalculateBraveVerticalTabStripLayout), so no border is needed.
++  views().vertical_tab_strip_host->SetBorder(nullptr);
+ }
+ 
+ gfx::Insets BraveBrowserViewTabbedLayoutImpl::GetContentsMargins() const {
+-- 
+2.56.0
+
