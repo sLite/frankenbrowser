@@ -50,6 +50,19 @@ class BuildReadinessTest(unittest.TestCase):
         self.assertEqual(status, 'ready')
         self.assertIn('frankenbrowser_rpm_release:2', calls[0])
 
+    def test_packaged_configurations_disable_developer_assertions(self):
+        for configuration in ['Static', 'Release']:
+            with self.subTest(configuration=configuration):
+                status, calls = self.run_build(['--configuration', configuration])
+                self.assertEqual(status, 'ready')
+                self.assertIn('dcheck_always_on:false', calls[0])
+                self.assertIn('enable_expensive_dchecks:false', calls[0])
+
+    def test_component_build_keeps_upstream_assertion_settings(self):
+        _, calls = self.run_build()
+        self.assertNotIn('dcheck_always_on:false', calls[0])
+        self.assertNotIn('enable_expensive_dchecks:false', calls[0])
+
     def test_failed_build_stays_blocked(self):
         status, _ = self.run_build(fail_call=1)
         self.assertEqual(status, 'failed')

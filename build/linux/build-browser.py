@@ -41,6 +41,11 @@ def main():
     build = ['pnpm', 'run', 'build', args.configuration, '-C', args.build_dir,
              '--gn', 'use_mold:false', '--gn', 'symbol_level:1',
              '--use_remoteexec', 'false', '--ninja', f'j:{args.jobs}']
+    if args.configuration != 'Component':
+        # Non-official Static builds inherit Chromium's developer assertions.
+        # Packaged browsers must not abort on diagnostic layout cross-checks.
+        build += ['--gn', 'dcheck_always_on:false',
+                  '--gn', 'enable_expensive_dchecks:false']
     if args.channel:
         build += ['--channel', args.channel]
     if args.rpm_release is not None:

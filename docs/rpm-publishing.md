@@ -65,6 +65,16 @@ For an official optimized configuration use `--configuration Release` and valida
 configuration separately. Optional product features follow the development
 helper's defaults unless `--full-brave-features` is supplied.
 
+Both packaged configurations explicitly disable developer `DCHECK`s and
+expensive diagnostic checks. Chromium otherwise enables them for non-official
+`Static` builds, allowing real websites to abort a renderer on a diagnostic
+assertion. Reddit exposed this in Blink's inline text sizing cross-check
+(`inline_node.cc`, calculated widths 2901 vs. 2894). This changes the packaged
+assertion policy; it does not fix the underlying Blink sizing discrepancy.
+Production `CHECK`s remain enabled, and the `Component` development build keeps
+upstream assertion defaults. Existing installed RPMs require a rebuild and a new
+RPM release to receive this change.
+
 The component build in `out/frankenbrowser` is retained. The build helpers share
 the named `frankenbrowser-build` container and must run sequentially. Do not
 launch this second build while the initial component build or its validation
