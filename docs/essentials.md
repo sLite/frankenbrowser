@@ -10,14 +10,15 @@ both use the same website. Opening a tile always uses its workspace's container.
 2. Right-click its tab and choose **Add to Essentials**. The existing page becomes
    a tile; its navigation history, login and page state stay intact.
 3. Click the tile to select its page. If the page is closed, the tile opens its
-   saved starting address. Repeated clicks reuse the existing page in that window.
+   saved pinned address. Repeated clicks reuse the existing page in that window.
 
 Right-click a tile for these actions:
 
 | Action | Result |
 | --- | --- |
-| Edit Essential | Change the tile name and starting address. The live page stays where it is. |
-| Reset to starting address | Open/select the page and navigate to the saved address. |
+| Edit Essential | Change the tile name and pinned address. The live page stays where it is. |
+| Reset to pinned address | Open/select the page and navigate to the saved address. |
+| Use current page as pinned address | Save the live page's current HTTP(S) address as the tile's address. |
 | Unload page | Close the live page and retain the tile. The site's unsaved-changes prompt still applies. |
 | Move earlier / Move later | Reorder the saved tiles. Dragging within the shelf also reorders them. |
 | Remove from Essentials | Remove the tile and return any live pages to ordinary, unpinned tabs. |
@@ -33,7 +34,7 @@ arrow keys, Home and End move between them, and Enter/Space activates them.
 Horizontal tab mode uses native pinned tabs for live Essentials; the saved
 definitions remain available when switching back to vertical tabs.
 
-Only HTTP and HTTPS starting addresses are supported. There is a limit of 64
+Only HTTP and HTTPS pinned addresses are supported. There is a limit of 64
 tiles per workspace. Names are limited to 256 UTF-8 bytes and addresses to 8192
 bytes. Site icons come from the browser's favicon cache, with a native fallback
 icon when no cached favicon exists.
@@ -61,7 +62,15 @@ container or removed definition cannot acquire an Essential association.
 Normal browser session settings control whether live pages return on startup.
 Saved tiles return regardless; unloaded tiles do not automatically open pages.
 Restoring an existing session keeps a live page's current navigation rather than
-resetting it to the tile's starting URL.
+resetting it to the tile's pinned address.
+
+## Pinned tabs
+
+Ordinary pinned tabs remember the address they had when pinned. Their tab
+context menu offers **Reset to pinned address** and **Use current page as pinned
+address**; Essentials show the same entries. The address survives restarts and
+is forgotten when the tab is unpinned. Tabs that were already pinned before this
+feature adopt their restored page as the pinned address.
 
 Zen import remains deferred. Essentials are implemented directly in the browser;
 they do not depend on an extension or a Zen profile.

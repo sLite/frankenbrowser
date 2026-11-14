@@ -36,7 +36,7 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "0b9f0238db1153eedfe542cce95f488fe9b90f71",
+    "revision": "addba0acb4127a2af70e36f25fdd86f5b7b9794c",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
@@ -59,7 +59,8 @@
       "patches/0019-Add-selectable-workspace-icons-with-full-name-hover-tooltips.patch",
       "patches/0020-Manage-workspace-owned-containers-through-browser-settings.patch",
       "patches/0021-Preserve-native-private-windows-and-DevTools-with-isolated-workspaces.patch",
-      "patches/0022-Use-Chromium-update-services-in-builds-without-Brave-service-credentials.patch"
+      "patches/0022-Use-Chromium-update-services-in-builds-without-Brave-service-credentials.patch",
+      "patches/0023-Add-pinned-addresses-for-pinned-tabs-and-Essentials.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }

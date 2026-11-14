@@ -1,0 +1,833 @@
+From addba0acb4127a2af70e36f25fdd86f5b7b9794c Mon Sep 17 00:00:00 2001
+From: Daniel Selinger <d.selinger@sourcy.io>
+Date: Sat, 14 Nov 2026 20:48:57 +0100
+Subject: [PATCH] Add pinned addresses for pinned tabs and Essentials
+
+Pinned tabs record their address when pinned and offer "Reset to pinned
+address" and "Use current page as pinned address" in the tab context menu.
+The address is kept in session data across restarts and cleared on unpin;
+tabs pinned before this change adopt their restored page. Essentials use the
+same entries for their saved address, and their editor no longer clips its
+wrapped hint text.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/brave_command_ids.h                       |   2 +
+ app/brave_generated_resources.grd             |   5 +-
+ browser/frankenbrowser/BUILD.gn               |   5 +
+ browser/frankenbrowser/essentials.cc          |  30 +++
+ browser/frankenbrowser/essentials.h           |   4 +
+ browser/frankenbrowser/pinned_address.cc      | 172 ++++++++++++++++++
+ browser/frankenbrowser/pinned_address.h       |  72 ++++++++
+ .../frankenbrowser/workspace_browsertest.cc   | 115 ++++++++++++
+ browser/ui/tabs/BUILD.gn                      |   1 +
+ browser/ui/tabs/brave_tab_features.cc         |   2 +
+ browser/ui/tabs/brave_tab_menu_model.cc       |  36 +++-
+ browser/ui/tabs/public/brave_tab_features.h   |   7 +
+ .../ui/views/workspaces/essentials_view.cc    |  25 ++-
+ .../browser/sessions/session_service_base.cc  |   9 +
+ .../browser/ui/browser_live_tab_context.cc    |   6 +
+ .../chrome/browser/ui/browser_tabrestore.cc   |   2 +
+ 16 files changed, 486 insertions(+), 7 deletions(-)
+ create mode 100644 browser/frankenbrowser/pinned_address.cc
+ create mode 100644 browser/frankenbrowser/pinned_address.h
+
+diff --git a/app/brave_command_ids.h b/app/brave_command_ids.h
+index 40be31c0ba5..2d58730888d 100644
+--- a/app/brave_command_ids.h
++++ b/app/brave_command_ids.h
+@@ -178,6 +178,8 @@
+ #define IDC_NEW_TAB_IN_CONTAINER_9 56479
+ 
+ #define IDC_FRANKEN_CONTEXT_ESSENTIAL 56480
++#define IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_RESET 56481
++#define IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_USE_CURRENT 56482
+ 
+ #define IDC_BRAVE_COMMANDS_LAST 57000
+ 
+diff --git a/app/brave_generated_resources.grd b/app/brave_generated_resources.grd
+index 3410fb3579b..89e1b478ca0 100644
+--- a/app/brave_generated_resources.grd
++++ b/app/brave_generated_resources.grd
+@@ -250,10 +250,11 @@
+       <message name="IDS_FRANKEN_ESSENTIAL_ADD" desc="Workspace-local Essential app tile control">Add to Essentials</message>
+       <message name="IDS_FRANKEN_ESSENTIAL_REMOVE" desc="Workspace-local Essential app tile control">Remove from Essentials</message>
+       <message name="IDS_FRANKEN_ESSENTIAL_EDIT" desc="Workspace-local Essential app tile control">Edit Essential</message>
+-      <message name="IDS_FRANKEN_ESSENTIAL_RESET" desc="Workspace-local Essential app tile control">Reset to starting address</message>
++      <message name="IDS_FRANKEN_PINNED_ADDRESS_RESET" desc="Context menu item that returns a pinned tab or Essential to its saved address">Reset to pinned address</message>
++      <message name="IDS_FRANKEN_PINNED_ADDRESS_USE_CURRENT" desc="Context menu item that saves the page shown in a pinned tab or Essential as its address">Use current page as pinned address</message>
+       <message name="IDS_FRANKEN_ESSENTIAL_UNLOAD" desc="Workspace-local Essential app tile control">Unload page</message>
+       <message name="IDS_FRANKEN_ESSENTIAL_NAME" desc="Workspace-local Essential app tile control">Name</message>
+-      <message name="IDS_FRANKEN_ESSENTIAL_URL" desc="Workspace-local Essential app tile control">Starting address</message>
++      <message name="IDS_FRANKEN_ESSENTIAL_URL" desc="Workspace-local Essential app tile control">Pinned address</message>
+       <message name="IDS_FRANKEN_ESSENTIAL_EDIT_HINT" desc="Workspace-local Essential app tile control">Enter a name and a web address starting with http:// or https://.</message>
+       <message name="IDS_FRANKEN_ESSENTIAL_OPEN" desc="Workspace-local Essential app tile control">Open <ph name="ESSENTIAL_NAME">$1<ex>Gmail</ex></ph></message>
+       <message name="IDS_FRANKEN_ESSENTIAL_SWITCH" desc="Workspace-local Essential app tile control">Switch to <ph name="ESSENTIAL_NAME">$1<ex>Gmail</ex></ph></message>
+diff --git a/browser/frankenbrowser/BUILD.gn b/browser/frankenbrowser/BUILD.gn
+index f3ecc12b990..60ea35a1f04 100644
+--- a/browser/frankenbrowser/BUILD.gn
++++ b/browser/frankenbrowser/BUILD.gn
+@@ -10,6 +10,8 @@ source_set("workspaces") {
+   sources = [
+     "essentials.cc",
+     "essentials.h",
++    "pinned_address.cc",
++    "pinned_address.h",
+     "workspace_navigation.cc",
+     "workspace_navigation.h",
+     "workspace_navigation_throttle.cc",
+@@ -24,6 +26,8 @@ source_set("workspaces") {
+     "//brave/components/frankenbrowser/workspaces:service",
+     "//chrome/browser/profiles:profile",
+     "//chrome/browser/sessions",
++    "//ui/base/unowned_user_data",
++    "//url",
+   ]
+   deps = [
+     "//base",
+@@ -100,6 +104,7 @@ source_set("browser_tests") {
+     "//ui/base",
+     "//ui/base/dragdrop/mojom",
+     "//ui/compositor",
++    "//ui/menus",
+     "//ui/views:test_support",
+   ]
+   if (enable_local_ai) {
+diff --git a/browser/frankenbrowser/essentials.cc b/browser/frankenbrowser/essentials.cc
+index 01a44c91c46..8f7065a062c 100644
+--- a/browser/frankenbrowser/essentials.cc
++++ b/browser/frankenbrowser/essentials.cc
+@@ -151,6 +151,36 @@ content::WebContents* FindEssentialTab(BrowserWindowInterface* browser,
+   return nullptr;
+ }
+ 
++GURL GetEssentialAddress(content::WebContents* contents) {
++  const auto id = GetEssentialId(contents);
++  if (id.empty()) {
++    return {};
++  }
++  auto* service =
++      Service(Profile::FromBrowserContext(contents->GetBrowserContext()));
++  const auto* owner = Owner(service, id);
++  const auto* record =
++      owner ? service->model().FindEssential(owner->id, id) : nullptr;
++  return record ? GURL(record->url) : GURL();
++}
++
++bool SetEssentialAddress(content::WebContents* contents, const GURL& address) {
++  const auto id = GetEssentialId(contents);
++  auto* service =
++      Service(Profile::FromBrowserContext(contents->GetBrowserContext()));
++  const auto* owner = Owner(service, id);
++  const auto* record =
++      owner ? service->model().FindEssential(owner->id, id) : nullptr;
++  if (!record || service->busy()) {
++    return false;
++  }
++  // Copies: editing replaces the model records these point into.
++  const std::string workspace_id = owner->id;
++  std::string name = record->name;
++  return service->EditEssential(workspace_id, id, std::move(name),
++                                address.spec());
++}
++
+ bool CanAddEssential(content::WebContents* contents) {
+   if (!contents || !GetEssentialId(contents).empty() ||
+       !contents->GetLastCommittedURL().is_valid() ||
+diff --git a/browser/frankenbrowser/essentials.h b/browser/frankenbrowser/essentials.h
+index 5c81e8ee26c..ac6cd554e13 100644
+--- a/browser/frankenbrowser/essentials.h
++++ b/browser/frankenbrowser/essentials.h
+@@ -11,6 +11,7 @@
+ #include <string_view>
+ 
+ class BrowserWindowInterface;
++class GURL;
+ class Profile;
+ namespace content {
+ class WebContents;
+@@ -25,6 +26,9 @@ std::string GetEssentialSessionId(content::WebContents* contents);
+ content::WebContents* FindEssentialTab(BrowserWindowInterface* browser,
+                                        std::string_view id);
+ bool CanAddEssential(content::WebContents* contents);
++// Saved address of the Essential shown in |contents|, or an empty URL.
++GURL GetEssentialAddress(content::WebContents* contents);
++bool SetEssentialAddress(content::WebContents* contents, const GURL& address);
+ std::optional<std::string> AddTabToEssentials(content::WebContents* contents);
+ content::WebContents* OpenEssential(BrowserWindowInterface* browser,
+                                     std::string_view workspace_id,
+diff --git a/browser/frankenbrowser/pinned_address.cc b/browser/frankenbrowser/pinned_address.cc
+new file mode 100644
+index 00000000000..c6ef9b73247
+--- /dev/null
++++ b/browser/frankenbrowser/pinned_address.cc
+@@ -0,0 +1,172 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the Mozilla Public License, v. 2.0.
++// https://mozilla.org/MPL/2.0/
++
++#include "brave/browser/frankenbrowser/pinned_address.h"
++
++#include <utility>
++
++#include "base/feature_list.h"
++#include "base/functional/bind.h"
++#include "brave/browser/frankenbrowser/essentials.h"
++#include "brave/components/frankenbrowser/workspaces/features.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/sessions/session_service.h"
++#include "chrome/browser/sessions/session_service_factory.h"
++#include "components/sessions/content/session_tab_helper.h"
++#include "components/tabs/public/tab_interface.h"
++#include "content/public/browser/navigation_controller.h"
++#include "content/public/browser/navigation_entry.h"
++#include "content/public/browser/web_contents.h"
++#include "ui/base/page_transition_types.h"
++
++namespace frankenbrowser {
++namespace {
++
++void Persist(content::WebContents* contents, const GURL& address) {
++  auto* profile = Profile::FromBrowserContext(contents->GetBrowserContext());
++  auto* session = SessionServiceFactory::GetForProfile(profile);
++  auto* helper = sessions::SessionTabHelper::FromWebContents(contents);
++  if (session && helper) {
++    session->AddTabExtraData(helper->window_id(), helper->session_id(),
++                             kPinnedAddressSessionKey, address.spec());
++  }
++}
++
++bool IsUsableAddress(const GURL& address) {
++  return address.is_valid() && !address.IsAboutBlank();
++}
++
++}  // namespace
++
++DEFINE_USER_DATA(PinnedAddress);
++
++PinnedAddress::PinnedAddress(tabs::TabInterface& tab)
++    : tab_(tab),
++      pinned_subscription_(tab.RegisterPinnedStateChanged(
++          base::BindRepeating(&PinnedAddress::OnPinnedStateChanged,
++                              base::Unretained(this)))),
++      scoped_unowned_user_data_(tab.GetUnownedUserDataHost(), *this) {}
++
++PinnedAddress::~PinnedAddress() = default;
++
++// static
++std::unique_ptr<PinnedAddress> PinnedAddress::MaybeCreate(
++    tabs::TabInterface& tab) {
++  if (!base::FeatureList::IsEnabled(kIsolatedWorkspaces)) {
++    return nullptr;
++  }
++  return std::make_unique<PinnedAddress>(tab);
++}
++
++// static
++PinnedAddress* PinnedAddress::From(tabs::TabInterface* tab) {
++  return tab ? Get(tab->GetUnownedUserDataHost()) : nullptr;
++}
++
++void PinnedAddress::SetAddress(GURL address) {
++  if (address == address_) {
++    return;
++  }
++  address_ = std::move(address);
++  Persist(tab_->GetContents(), address_);
++}
++
++void PinnedAddress::OnPinnedStateChanged(tabs::TabInterface* tab,
++                                         bool pinned) {
++  if (!pinned) {
++    SetAddress(GURL());
++  } else if (address_.is_empty()) {
++    SetAddress(GetCurrentAddress(tab->GetContents()));
++  }
++}
++
++GURL GetCurrentAddress(content::WebContents* contents) {
++  if (!contents) {
++    return {};
++  }
++  // Restored tabs that have not loaded yet only have navigation entries.
++  if (auto* entry = contents->GetController().GetLastCommittedEntry();
++      entry && IsUsableAddress(entry->GetURL())) {
++    return entry->GetURL();
++  }
++  return contents->GetVisibleURL();
++}
++
++GURL GetPinnedAddress(content::WebContents* contents) {
++  if (!contents) {
++    return {};
++  }
++  if (const auto essential = GetEssentialAddress(contents);
++      !essential.is_empty()) {
++    return essential;
++  }
++  auto* tab = tabs::TabInterface::MaybeGetFromContents(contents);
++  auto* pinned = PinnedAddress::From(tab);
++  return pinned && tab->IsPinned() ? pinned->address() : GURL();
++}
++
++bool CanResetToPinnedAddress(content::WebContents* contents) {
++  const auto address = GetPinnedAddress(contents);
++  return IsUsableAddress(address) && address != GetCurrentAddress(contents);
++}
++
++bool ResetToPinnedAddress(content::WebContents* contents) {
++  if (!CanResetToPinnedAddress(contents)) {
++    return false;
++  }
++  content::NavigationController::LoadURLParams params(
++      GetPinnedAddress(contents));
++  params.transition_type = ui::PAGE_TRANSITION_AUTO_BOOKMARK;
++  contents->GetController().LoadURLWithParams(params);
++  return true;
++}
++
++bool CanUseCurrentPageAsPinnedAddress(content::WebContents* contents) {
++  const auto current = GetCurrentAddress(contents);
++  if (!IsUsableAddress(current) || current == GetPinnedAddress(contents)) {
++    return false;
++  }
++  if (!GetEssentialId(contents).empty()) {
++    return current.SchemeIsHTTPOrHTTPS();
++  }
++  auto* tab = tabs::TabInterface::MaybeGetFromContents(contents);
++  return tab && tab->IsPinned() && PinnedAddress::From(tab);
++}
++
++bool UseCurrentPageAsPinnedAddress(content::WebContents* contents) {
++  if (!CanUseCurrentPageAsPinnedAddress(contents)) {
++    return false;
++  }
++  const auto current = GetCurrentAddress(contents);
++  if (!GetEssentialId(contents).empty()) {
++    return SetEssentialAddress(contents, current);
++  }
++  PinnedAddress::From(tabs::TabInterface::MaybeGetFromContents(contents))
++      ->SetAddress(current);
++  return true;
++}
++
++std::string GetPinnedAddressSessionValue(content::WebContents* contents) {
++  auto* tab = tabs::TabInterface::MaybeGetFromContents(contents);
++  auto* pinned = PinnedAddress::From(tab);
++  return pinned && tab->IsPinned() ? pinned->address().spec() : std::string();
++}
++
++void RestorePinnedAddress(
++    content::WebContents* contents,
++    const std::map<std::string, std::string>& extra_data) {
++  auto* tab = tabs::TabInterface::MaybeGetFromContents(contents);
++  auto* pinned = PinnedAddress::From(tab);
++  if (!pinned || !tab->IsPinned()) {
++    return;
++  }
++  const auto entry = extra_data.find(kPinnedAddressSessionKey);
++  GURL saved =
++      entry != extra_data.end() ? GURL(entry->second) : GURL();
++  // Tabs pinned before addresses were recorded adopt their restored page.
++  pinned->SetAddress(IsUsableAddress(saved) ? std::move(saved)
++                                            : GetCurrentAddress(contents));
++}
++
++}  // namespace frankenbrowser
+diff --git a/browser/frankenbrowser/pinned_address.h b/browser/frankenbrowser/pinned_address.h
+new file mode 100644
+index 00000000000..26010f55fd7
+--- /dev/null
++++ b/browser/frankenbrowser/pinned_address.h
+@@ -0,0 +1,72 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the Mozilla Public License, v. 2.0.
++// https://mozilla.org/MPL/2.0/
++
++#ifndef BRAVE_BROWSER_FRANKENBROWSER_PINNED_ADDRESS_H_
++#define BRAVE_BROWSER_FRANKENBROWSER_PINNED_ADDRESS_H_
++
++#include <map>
++#include <memory>
++#include <string>
++
++#include "base/callback_list.h"
++#include "base/memory/raw_ref.h"
++#include "ui/base/unowned_user_data/scoped_unowned_user_data.h"
++#include "url/gurl.h"
++
++namespace content {
++class WebContents;
++}
++
++namespace tabs {
++class TabInterface;
++}
++
++namespace frankenbrowser {
++
++inline constexpr char kPinnedAddressSessionKey[] = "frankenbrowser.pinned_address";
++
++// The address a pinned tab returns to. It is recorded when the tab is pinned
++// and forgotten when it is unpinned. Essentials keep theirs in the workspace.
++class PinnedAddress {
++ public:
++  DECLARE_USER_DATA(PinnedAddress);
++
++  explicit PinnedAddress(tabs::TabInterface& tab);
++  PinnedAddress(const PinnedAddress&) = delete;
++  PinnedAddress& operator=(const PinnedAddress&) = delete;
++  ~PinnedAddress();
++
++  static std::unique_ptr<PinnedAddress> MaybeCreate(tabs::TabInterface& tab);
++  static PinnedAddress* From(tabs::TabInterface* tab);
++
++  const GURL& address() const { return address_; }
++  void SetAddress(GURL address);
++
++ private:
++  void OnPinnedStateChanged(tabs::TabInterface* tab, bool pinned);
++
++  const raw_ref<tabs::TabInterface> tab_;
++  GURL address_;
++  base::CallbackListSubscription pinned_subscription_;
++  ui::ScopedUnownedUserData<PinnedAddress> scoped_unowned_user_data_;
++};
++
++// The page a tab currently shows, including restored tabs that are not loaded.
++GURL GetCurrentAddress(content::WebContents* contents);
++
++// Pinned address of a pinned tab or Essential, or an empty URL.
++GURL GetPinnedAddress(content::WebContents* contents);
++bool CanResetToPinnedAddress(content::WebContents* contents);
++bool ResetToPinnedAddress(content::WebContents* contents);
++bool CanUseCurrentPageAsPinnedAddress(content::WebContents* contents);
++bool UseCurrentPageAsPinnedAddress(content::WebContents* contents);
++
++// Session persistence hooks.
++std::string GetPinnedAddressSessionValue(content::WebContents* contents);
++void RestorePinnedAddress(content::WebContents* contents,
++                          const std::map<std::string, std::string>& extra_data);
++
++}  // namespace frankenbrowser
++
++#endif  // BRAVE_BROWSER_FRANKENBROWSER_PINNED_ADDRESS_H_
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+index e522029f6a4..ecaee6e992d 100644
+--- a/browser/frankenbrowser/workspace_browsertest.cc
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -13,10 +13,13 @@
+ #include "base/test/run_until.h"
+ #include "base/test/scoped_feature_list.h"
+ #include "base/test/test_future.h"
++#include "brave/app/brave_command_ids.h"
+ #include "brave/browser/frankenbrowser/essentials.h"
++#include "brave/browser/frankenbrowser/pinned_address.h"
+ #include "brave/browser/frankenbrowser/workspace_navigation.h"
+ #include "brave/browser/frankenbrowser/workspace_service_factory.h"
+ #include "brave/browser/frankenbrowser/workspace_tab_utils.h"
++#include "brave/browser/ui/tabs/brave_tab_menu_model.h"
+ #include "brave/browser/ui/tabs/brave_tab_prefs.h"
+ #include "brave/browser/ui/views/frame/brave_browser_view.h"
+ #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_container_view.h"
+@@ -46,6 +49,7 @@
+ #include "chrome/browser/ui/extensions/extension_action_test_helper.h"
+ #include "chrome/browser/ui/navigator/browser_navigator.h"
+ #include "chrome/browser/ui/navigator/browser_navigator_params.h"
++#include "chrome/browser/ui/tabs/tab_menu_model_delegate.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/tabs/tab.h"
+@@ -82,6 +86,7 @@
+ #include "ui/compositor/layer_tree_owner.h"
+ #include "ui/events/event.h"
+ #include "ui/events/keycodes/keyboard_codes.h"
++#include "ui/menus/simple_menu_model.h"
+ #include "ui/views/controls/button/md_text_button.h"
+ #include "ui/views/focus/focus_manager.h"
+ #include "ui/views/test/button_test_api.h"
+@@ -1006,5 +1011,115 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+   EXPECT_FALSE(FindEssentialTab(browser(), dormant_id));
+ }
+ 
++class StubMenuDelegate : public ui::SimpleMenuModel::Delegate {
++ public:
++  void ExecuteCommand(int command_id, int event_flags) override {}
++};
++
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       PinnedTabResetsToAndAdoptsPinnedAddress) {
++  auto* contents = OpenTab();
++  const auto pinned_url = contents->GetLastCommittedURL();
++  auto* model = browser()->GetTabStripModel();
++  const auto later = embedded_test_server()->GetURL("/empty.html?later");
++  EXPECT_TRUE(GetPinnedAddress(contents).is_empty());
++  model->SetTabPinned(model->GetIndexOfWebContents(contents), true);
++  EXPECT_EQ(GetPinnedAddress(contents), pinned_url);
++  EXPECT_FALSE(CanResetToPinnedAddress(contents));
++  EXPECT_FALSE(CanUseCurrentPageAsPinnedAddress(contents));
++
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), later));
++  EXPECT_EQ(GetPinnedAddress(contents), pinned_url);
++  StubMenuDelegate menu_delegate;
++  BraveTabMenuModel menu(&menu_delegate, TabMenuModelDelegate::From(browser()),
++                         model, model->GetIndexOfWebContents(contents));
++  const auto reset = menu.GetIndexOfCommandId(
++      IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_RESET);
++  const auto use_current = menu.GetIndexOfCommandId(
++      IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_USE_CURRENT);
++  ASSERT_TRUE(reset && use_current);
++  EXPECT_TRUE(menu.IsEnabledAt(*reset));
++  EXPECT_TRUE(menu.IsEnabledAt(*use_current));
++  menu.ActivatedAt(*reset);
++  ASSERT_TRUE(content::WaitForLoadStop(contents));
++  EXPECT_EQ(contents->GetLastCommittedURL(), pinned_url);
++
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), later));
++  ASSERT_TRUE(UseCurrentPageAsPinnedAddress(contents));
++  EXPECT_EQ(GetPinnedAddress(contents), later);
++  EXPECT_FALSE(CanResetToPinnedAddress(contents));
++
++  model->SetTabPinned(model->GetIndexOfWebContents(contents), false);
++  EXPECT_TRUE(GetPinnedAddress(contents).is_empty());
++  BraveTabMenuModel unpinned_menu(&menu_delegate,
++                                  TabMenuModelDelegate::From(browser()), model,
++                                  model->GetIndexOfWebContents(contents));
++  EXPECT_FALSE(unpinned_menu.GetIndexOfCommandId(
++      IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_RESET));
++}
++
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       PinnedTabsWithoutSavedAddressAdoptRestoredPage) {
++  auto* contents = OpenTab();
++  auto* model = browser()->GetTabStripModel();
++  model->SetTabPinned(model->GetIndexOfWebContents(contents), true);
++  const auto later = embedded_test_server()->GetURL("/empty.html?later");
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), later));
++  RestorePinnedAddress(contents, {});
++  EXPECT_EQ(GetPinnedAddress(contents), later);
++  const auto saved = embedded_test_server()->GetURL("/empty.html?saved");
++  RestorePinnedAddress(contents, {{kPinnedAddressSessionKey, saved.spec()}});
++  EXPECT_EQ(GetPinnedAddress(contents), saved);
++}
++
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       EssentialUsesCurrentPageAsPinnedAddress) {
++  const auto home = service()->model().active()->id;
++  auto* contents = OpenTab();
++  const auto id = AddTabToEssentials(contents);
++  ASSERT_TRUE(id);
++  const auto later = embedded_test_server()->GetURL("/empty.html?later");
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), later));
++  ASSERT_TRUE(CanResetToPinnedAddress(contents));
++  ASSERT_TRUE(UseCurrentPageAsPinnedAddress(contents));
++  EXPECT_EQ(GURL(service()->model().FindEssential(home, *id)->url), later);
++  EXPECT_EQ(GetPinnedAddress(contents), later);
++  EXPECT_FALSE(CanResetToPinnedAddress(contents));
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(
++      browser(), embedded_test_server()->GetURL("/empty.html?elsewhere")));
++  ASSERT_TRUE(ResetEssential(browser(), home, *id));
++  ASSERT_TRUE(content::WaitForLoadStop(contents));
++  EXPECT_EQ(contents->GetLastCommittedURL(), later);
++}
++
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       PRE_PinnedAddressSurvivesRestart) {
++  auto* contents = OpenTab();
++  auto* model = browser()->GetTabStripModel();
++  model->SetTabPinned(model->GetIndexOfWebContents(contents), true);
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(
++      browser(), embedded_test_server()->GetURL("/empty.html?current")));
++  SessionStartupPref::SetStartupPref(
++      browser()->GetProfile(), SessionStartupPref(SessionStartupPref::LAST));
++  SessionServiceFactory::GetForProfile(browser()->GetProfile())
++      ->ResetFromCurrentBrowsers();
++  base::test::TestFuture<void> persisted;
++  browser()->GetProfile()->GetPrefs()->CommitPendingWrite(
++      persisted.GetCallback());
++  ASSERT_TRUE(persisted.Wait());
++}
++
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, PinnedAddressSurvivesRestart) {
++  auto* model = browser()->GetTabStripModel();
++  ASSERT_TRUE(base::test::RunUntil([&] {
++    return model->count() > 0 && model->IsTabPinned(0);
++  }));
++  auto* contents = model->GetWebContentsAt(0);
++  const auto address = GetPinnedAddress(contents);
++  EXPECT_EQ(address.path(), "/empty.html");
++  EXPECT_FALSE(address.has_query());
++  EXPECT_EQ(GetCurrentAddress(contents).query(), "current");
++}
++
+ }  // namespace
+ }  // namespace frankenbrowser
+diff --git a/browser/ui/tabs/BUILD.gn b/browser/ui/tabs/BUILD.gn
+index a46c35479ec..155d9f6d77e 100644
+--- a/browser/ui/tabs/BUILD.gn
++++ b/browser/ui/tabs/BUILD.gn
+@@ -89,6 +89,7 @@ if (!is_android) {
+       "//brave/browser:tab_helpers_header",
+       "//brave/browser/brave_shields",
+       "//brave/browser/drag_drop",
++      "//brave/browser/frankenbrowser:workspaces",
+       "//brave/browser/image_metadata_stripper",
+       "//brave/browser/misc_metrics:misc_metrics_impl",
+       "//brave/browser/new_tab",
+diff --git a/browser/ui/tabs/brave_tab_features.cc b/browser/ui/tabs/brave_tab_features.cc
+index ed2ecb1d91e..02ac16df60d 100644
+--- a/browser/ui/tabs/brave_tab_features.cc
++++ b/browser/ui/tabs/brave_tab_features.cc
+@@ -12,6 +12,7 @@
+ #include "base/functional/bind.h"
+ #include "brave/browser/brave_shields/brave_shields_tab_helper.h"
+ #include "brave/browser/brave_tab_helpers.h"
++#include "brave/browser/frankenbrowser/pinned_address.h"
+ #include "brave/browser/image_metadata_stripper/file_upload_controller.h"
+ #include "brave/browser/misc_metrics/captcha_metrics.h"
+ #include "brave/browser/misc_metrics/page_metrics_tab_helper.h"
+@@ -176,6 +177,7 @@ void BraveTabFeatures::Init(TabInterface& tab, Profile* profile) {
+ #endif
+ 
+   brave::AttachTabHelpers(tab.GetContents());
++  pinned_address_ = frankenbrowser::PinnedAddress::MaybeCreate(tab);
+   // Upstream's discard path does not run `AttachTabHelpers` on the replacement
+   // contents, so Brave's helpers are re-attached to it on discard.
+   will_discard_contents_subscription_ =
+diff --git a/browser/ui/tabs/brave_tab_menu_model.cc b/browser/ui/tabs/brave_tab_menu_model.cc
+index c35881080d2..73645766575 100644
+--- a/browser/ui/tabs/brave_tab_menu_model.cc
++++ b/browser/ui/tabs/brave_tab_menu_model.cc
+@@ -12,6 +12,7 @@
+ #include "base/feature_list.h"
+ #include "brave/browser/containers/containers_service_factory.h"
+ #include "brave/browser/frankenbrowser/essentials.h"
++#include "brave/browser/frankenbrowser/pinned_address.h"
+ #include "brave/browser/frankenbrowser/workspace_service_factory.h"
+ #include "brave/browser/ui/browser_commands.h"
+ #include "brave/browser/ui/tabs/brave_split_tab_menu_model.h"
+@@ -73,13 +74,32 @@ BraveTabMenuModel::BraveTabMenuModel(
+     InsertItemWithStringIdAt(
+         0, IDC_FRANKEN_CONTEXT_ESSENTIAL,
+         essential ? IDS_FRANKEN_ESSENTIAL_REMOVE : IDS_FRANKEN_ESSENTIAL_ADD);
++    if (essential || tab->IsPinned()) {
++      InsertItemWithStringIdAt(1, IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_RESET,
++                               IDS_FRANKEN_PINNED_ADDRESS_RESET);
++      InsertItemWithStringIdAt(2,
++                               IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_USE_CURRENT,
++                               IDS_FRANKEN_PINNED_ADDRESS_USE_CURRENT);
++    }
+   }
+ }
+ 
+ BraveTabMenuModel::~BraveTabMenuModel() = default;
+ 
+ bool BraveTabMenuModel::IsEnabledAt(size_t index) const {
+-  if (GetCommandIdAt(index) != IDC_FRANKEN_CONTEXT_ESSENTIAL) {
++  const int command_id = GetCommandIdAt(index);
++  if (command_id == IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_RESET ||
++      command_id == IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_USE_CURRENT) {
++    auto* tab = essential_tab_.Get();
++    if (!tab) {
++      return false;
++    }
++    return command_id == IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_RESET
++               ? frankenbrowser::CanResetToPinnedAddress(tab->GetContents())
++               : frankenbrowser::CanUseCurrentPageAsPinnedAddress(
++                     tab->GetContents());
++  }
++  if (command_id != IDC_FRANKEN_CONTEXT_ESSENTIAL) {
+     return TabMenuModel::IsEnabledAt(index);
+   }
+   auto* tab = essential_tab_.Get();
+@@ -95,7 +115,19 @@ void BraveTabMenuModel::ActivatedAt(size_t index) {
+   ActivatedAt(index, 0);
+ }
+ void BraveTabMenuModel::ActivatedAt(size_t index, int event_flags) {
+-  if (GetCommandIdAt(index) != IDC_FRANKEN_CONTEXT_ESSENTIAL) {
++  const int command_id = GetCommandIdAt(index);
++  if (command_id == IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_RESET ||
++      command_id == IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_USE_CURRENT) {
++    if (auto* tab = essential_tab_.Get()) {
++      if (command_id == IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_RESET) {
++        frankenbrowser::ResetToPinnedAddress(tab->GetContents());
++      } else {
++        frankenbrowser::UseCurrentPageAsPinnedAddress(tab->GetContents());
++      }
++    }
++    return;
++  }
++  if (command_id != IDC_FRANKEN_CONTEXT_ESSENTIAL) {
+     TabMenuModel::ActivatedAt(index, event_flags);
+     return;
+   }
+diff --git a/browser/ui/tabs/public/brave_tab_features.h b/browser/ui/tabs/public/brave_tab_features.h
+index 04edc10eb78..20c6c604ea9 100644
+--- a/browser/ui/tabs/public/brave_tab_features.h
++++ b/browser/ui/tabs/public/brave_tab_features.h
+@@ -41,6 +41,10 @@ namespace playlist {
+ class PlaylistTabHelper;
+ }  // namespace playlist
+ 
++namespace frankenbrowser {
++class PinnedAddress;
++}  // namespace frankenbrowser
++
+ namespace image_metadata_stripper {
+ class FileUploadController;
+ }  // namespace image_metadata_stripper
+@@ -165,6 +169,9 @@ class BraveTabFeatures : public TabFeatures {
+ 
+   base::CallbackListSubscription will_discard_contents_subscription_;
+ 
++  // Address a pinned tab can return to. Null without isolated workspaces.
++  std::unique_ptr<frankenbrowser::PinnedAddress> pinned_address_;
++
+   // The main controller which takes care of stripping metadata from images
+   // for the upload flow.
+   std::unique_ptr<image_metadata_stripper::FileUploadController>
+diff --git a/browser/ui/views/workspaces/essentials_view.cc b/browser/ui/views/workspaces/essentials_view.cc
+index d93ea7e3f5a..9224d91253b 100644
+--- a/browser/ui/views/workspaces/essentials_view.cc
++++ b/browser/ui/views/workspaces/essentials_view.cc
+@@ -13,6 +13,7 @@
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/task/single_thread_task_runner.h"
+ #include "brave/browser/frankenbrowser/essentials.h"
++#include "brave/browser/frankenbrowser/pinned_address.h"
+ #include "brave/browser/frankenbrowser/workspace_service_factory.h"
+ #include "brave/components/frankenbrowser/workspaces/workspace_service.h"
+ #include "brave/components/vector_icons/vector_icons.h"
+@@ -56,7 +57,15 @@ namespace {
+ constexpr int kTile = 48;
+ constexpr int kGap = 8;
+ constexpr int kInset = 8;
+-enum Command { kEdit = 1, kReset, kUnload, kRemove, kEarlier, kLater };
++enum Command {
++  kEdit = 1,
++  kReset,
++  kUnload,
++  kRemove,
++  kEarlier,
++  kLater,
++  kUseCurrentPage
++};
+ constexpr char kDragPrefix[] = "frankenbrowser-essential:";
+ int Padding(int width) {
+   return width >= 64 ? kInset : 0;
+@@ -128,7 +137,8 @@ class EssentialsEditorDialog : public views::DialogDelegate,
+         l10n_util::GetStringUTF16(IDS_FRANKEN_ESSENTIAL_EDIT_HINT)));
+     hint->SetMultiLine(true);
+     hint->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+-    contents->SetPreferredSize(gfx::Size(420, 240));
++    // Fix only the width so the wrapped hint gets the height it needs.
++    set_fixed_width(420);
+     SetContentsView(std::move(contents));
+   }
+ 
+@@ -356,7 +366,9 @@ void EssentialsView::ShowContextMenuForViewImpl(
+   }
+   menu_ = std::make_unique<ui::SimpleMenuModel>(this);
+   menu_->AddItemWithStringId(kEdit, IDS_FRANKEN_ESSENTIAL_EDIT);
+-  menu_->AddItemWithStringId(kReset, IDS_FRANKEN_ESSENTIAL_RESET);
++  menu_->AddItemWithStringId(kReset, IDS_FRANKEN_PINNED_ADDRESS_RESET);
++  menu_->AddItemWithStringId(kUseCurrentPage,
++                             IDS_FRANKEN_PINNED_ADDRESS_USE_CURRENT);
+   menu_->AddItemWithStringId(kUnload, IDS_FRANKEN_ESSENTIAL_UNLOAD);
+   menu_->AddSeparator(ui::NORMAL_SEPARATOR);
+   menu_->AddItemWithStringId(kEarlier, IDS_FRANKEN_WORKSPACE_MOVE_EARLIER);
+@@ -382,6 +394,10 @@ bool EssentialsView::IsCommandIdEnabled(int command) const {
+   if (command == kUnload) {
+     return frankenbrowser::FindEssentialTab(browser_, menu_id_) != nullptr;
+   }
++  if (command == kUseCurrentPage) {
++    return frankenbrowser::CanUseCurrentPageAsPinnedAddress(
++        frankenbrowser::FindEssentialTab(browser_, menu_id_));
++  }
+   if (command == kEarlier) {
+     return position != workspace->essentials.begin();
+   }
+@@ -402,6 +418,9 @@ void EssentialsView::ExecuteCommand(int command, int event_flags) {
+     ShowEditor();
+   } else if (command == kReset) {
+     frankenbrowser::ResetEssential(browser_, workspace_id_, menu_id_);
++  } else if (command == kUseCurrentPage) {
++    frankenbrowser::UseCurrentPageAsPinnedAddress(
++        frankenbrowser::FindEssentialTab(browser_, menu_id_));
+   } else if (command == kUnload) {
+     frankenbrowser::UnloadEssential(browser_, menu_id_);
+   } else if (command == kRemove) {
+diff --git a/chromium_src/chrome/browser/sessions/session_service_base.cc b/chromium_src/chrome/browser/sessions/session_service_base.cc
+index f53cda1870f..4018d1de26f 100644
+--- a/chromium_src/chrome/browser/sessions/session_service_base.cc
++++ b/chromium_src/chrome/browser/sessions/session_service_base.cc
+@@ -4,6 +4,7 @@
+  * You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
+ #include "brave/browser/frankenbrowser/essentials.h"
++#include "brave/browser/frankenbrowser/pinned_address.h"
+ #include "brave/browser/sessions/brave_session_keys.h"
+ #include "brave/components/tabs/public/tree_tab_node.h"
+ #include "brave/components/tabs/public/tree_tab_node_tab_collection.h"
+@@ -29,6 +30,14 @@ void BuildCommandsForTreeTab(
+             sessions::SessionTabHelper::IdForTab(tab_interface->GetContents()),
+             frankenbrowser::kEssentialSessionKey, essential_id));
+   }
++  const auto pinned_address =
++      frankenbrowser::GetPinnedAddressSessionValue(tab_interface->GetContents());
++  if (!pinned_address.empty()) {
++    command_storage_manager->AppendRebuildCommand(
++        sessions::CreateAddTabExtraDataCommand(
++            sessions::SessionTabHelper::IdForTab(tab_interface->GetContents()),
++            frankenbrowser::kPinnedAddressSessionKey, pinned_address));
++  }
+   const tabs::TabCollection* parent = tab_interface->GetParentCollection();
+   if (!parent || parent->type() != tabs::TabCollection::Type::TREE_NODE) {
+     return;
+diff --git a/chromium_src/chrome/browser/ui/browser_live_tab_context.cc b/chromium_src/chrome/browser/ui/browser_live_tab_context.cc
+index d79ab1f6a0e..49399d9d41c 100644
+--- a/chromium_src/chrome/browser/ui/browser_live_tab_context.cc
++++ b/chromium_src/chrome/browser/ui/browser_live_tab_context.cc
+@@ -8,6 +8,7 @@
+ 
+ #include "base/feature_list.h"
+ #include "brave/browser/frankenbrowser/essentials.h"
++#include "brave/browser/frankenbrowser/pinned_address.h"
+ #include "brave/browser/ui/tabs/tree_tab_session_manager.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/tabs/features.h"
+@@ -27,6 +28,11 @@ void MaybePopulateTreeTabExtraData(
+   if (!essential_id.empty()) {
+     extra_data[frankenbrowser::kEssentialSessionKey] = essential_id;
+   }
++  const auto pinned_address =
++      frankenbrowser::GetPinnedAddressSessionValue(contents);
++  if (!pinned_address.empty()) {
++    extra_data[frankenbrowser::kPinnedAddressSessionKey] = pinned_address;
++  }
+   if (!base::FeatureList::IsEnabled(tabs::kBraveTreeTab)) {
+     return;
+   }
+diff --git a/chromium_src/chrome/browser/ui/browser_tabrestore.cc b/chromium_src/chrome/browser/ui/browser_tabrestore.cc
+index 2554a54588d..5c60ba90e72 100644
+--- a/chromium_src/chrome/browser/ui/browser_tabrestore.cc
++++ b/chromium_src/chrome/browser/ui/browser_tabrestore.cc
+@@ -6,6 +6,7 @@
+ #include "chrome/browser/ui/browser_tabrestore.h"
+ 
+ #include "brave/browser/frankenbrowser/essentials.h"
++#include "brave/browser/frankenbrowser/pinned_address.h"
+ #include "brave/browser/ui/tabs/tree_tab_session_manager.h"
+ #include "brave/components/containers/buildflags/buildflags.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+@@ -56,6 +57,7 @@ content::WebContents* MaybeRestoreTabTreeHierarchy(
+     const std::map<std::string, std::string>& extra_data) {
+   frankenbrowser::RestoreEssentialTab(browser, restored_web_contents,
+                                       extra_data);
++  frankenbrowser::RestorePinnedAddress(restored_web_contents, extra_data);
+   if (auto* tree_tab_session_manager = TreeTabSessionManager::From(browser)) {
+     // tree tab session manager is only available when the browser is normal
+     // browser.
+-- 
+2.56.0
+

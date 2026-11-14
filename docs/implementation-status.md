@@ -25,11 +25,16 @@ The broader Zen interface remains ahead.
   including pinned and vertical tabs. The address bar retains its workspace badge.
 - Essentials are workspace-owned saved app tiles at the top of the vertical tab
   bar, backed by native pinned tabs and the workspace's container. Clicking reuses
-  a page or opens its starting URL; closing/unloading leaves the tile. Tiles can
-  be edited, reset, reordered by drag or menu, and removed without closing their
+  a page or opens its pinned address; closing/unloading leaves the tile. Tiles can
+  be edited, reset to their pinned address, given the current page as pinned
+  address, reordered by drag or menu, and removed without closing their
   live page. Session metadata follows native tab handles through discard and
   restore. Version 1 workspace preferences migrate with their identities intact
   and a saved pre-upgrade snapshot. See [Essentials](essentials.md).
+- Ordinary pinned tabs record their address when pinned. Their context menu
+  offers Reset to pinned address and Use current page as pinned address. The
+  address is kept in session data across restarts and cleared on unpinning;
+  tabs pinned before this change adopt their restored page.
 - The vertical tab bar has a fixed bottom workspace switcher with selectable
   icons and an active highlight. Hovering an icon shows the full workspace name
   and its numbered shortcut; accessible names carry the same information.
@@ -132,7 +137,7 @@ Passed:
   Settings checks cover real container IDs, live changes from other controls,
   persistent name/icon edits, atomic reorder validation, legacy mutation guards,
   cancelled deletion, cleanup failure/retry, busy state and unavailable services.
-- 34 focused native browser checks (including PRE_/restart pairs) for
+- 39 focused native browser checks (including PRE_/restart pairs) for
   automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.
@@ -150,6 +155,9 @@ Passed:
   disabled list-dependent features and HTTPS upgrades without Brave's exception
   list. A headless check installed all ten Chromium components and the en-US
   spell-check dictionary from Google.
+  Pinned-address checks cover recording on pin, the tab context menu, resetting,
+  adopting the current page, clearing on unpin, Essentials' saved address,
+  adoption by previously pinned tabs and a PRE_/restart pair.
   Linux package-channel checks verify independent default profile directories,
   including stable builds with `is_official_build=false`.
   Essentials checks cover reuse/reset/unload/demotion, separate workspace cookies,
