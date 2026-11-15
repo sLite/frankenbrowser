@@ -1,4 +1,4 @@
-From e7471cf5fc9db4760be8ffbe315bcc538a7f4b41 Mon Sep 17 00:00:00 2001
+From 23aee20d06e838219f5d3ea19e2ddd9cafcb27a1 Mon Sep 17 00:00:00 2001
 From: Daniel Selinger <d.selinger@sourcy.io>
 Date: Sat, 14 Nov 2026 23:16:38 +0100
 Subject: [PATCH] Keep hidden pinned tabs from clipping the first vertical tab
@@ -10,16 +10,16 @@ page was open. Only pinned tabs shown in the strip now count.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- .../frankenbrowser/workspace_browsertest.cc   | 20 +++++++++
+ .../frankenbrowser/workspace_browsertest.cc   | 21 +++++++++
  browser/ui/views/tabs/brave_tab_container.cc  | 45 ++++++++++++-------
  browser/ui/views/tabs/brave_tab_container.h   |  2 +
- 3 files changed, 51 insertions(+), 16 deletions(-)
+ 3 files changed, 52 insertions(+), 16 deletions(-)
 
 diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
-index f9b8911564b..eba829918b8 100644
+index f9b8911564b..47610a988f8 100644
 --- a/browser/frankenbrowser/workspace_browsertest.cc
 +++ b/browser/frankenbrowser/workspace_browsertest.cc
-@@ -1078,6 +1078,26 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+@@ -1078,6 +1078,27 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
    ASSERT_TRUE(Exec(contents, "window.onbeforeunload=null;"));
  }
  
@@ -38,8 +38,9 @@ index f9b8911564b..eba829918b8 100644
 +  auto* model = browser()->GetTabStripModel();
 +  ASSERT_TRUE(model->IsTabPinned(model->GetIndexOfWebContents(essential)));
 +  auto* tab = strip->tab_at(model->GetIndexOfWebContents(regular));
-+  // Only a visible pinned area may clip unpinned tabs from above.
-+  EXPECT_TRUE(tab->clip_path().isEmpty());
++  // Only a visible pinned area may clip unpinned tabs from above. Pinning
++  // animates the layout, so wait for the clip to settle.
++  EXPECT_TRUE(base::test::RunUntil([&] { return tab->clip_path().isEmpty(); }));
 +  EXPECT_FALSE(tab->GetVisibleBounds().IsEmpty());
 +}
 +

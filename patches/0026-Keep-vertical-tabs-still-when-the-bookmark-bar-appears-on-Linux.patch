@@ -1,4 +1,4 @@
-From 9c1e53bad0f6d9bbfb79664db6d634d1d101a207 Mon Sep 17 00:00:00 2001
+From 2fe0f2f26565d14c99a29686609b75d2dda9094e Mon Sep 17 00:00:00 2001
 From: Daniel Selinger <d.selinger@sourcy.io>
 Date: Sat, 14 Nov 2026 23:47:40 +0100
 Subject: [PATCH] Keep vertical tabs still when the bookmark bar appears on
@@ -18,7 +18,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 40 insertions(+), 17 deletions(-)
 
 diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
-index eba829918b8..438c334ba6d 100644
+index 47610a988f8..9c49b2917d2 100644
 --- a/browser/frankenbrowser/workspace_browsertest.cc
 +++ b/browser/frankenbrowser/workspace_browsertest.cc
 @@ -1078,6 +1078,34 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,

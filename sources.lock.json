@@ -36,7 +36,7 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "9c1e53bad0f6d9bbfb79664db6d634d1d101a207",
+    "revision": "2fe0f2f26565d14c99a29686609b75d2dda9094e",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
