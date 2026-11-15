@@ -36,13 +36,14 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "cba36f32a82e8d6b61a300719ad79558ae61d49f",
-    "tree": "42c927e11cc0f67a67a8fdc21efa26f711a51a0d",
+    "revision": "029ee25b1104d405796ca3cdaf80d0e944cec622",
+    "tree": "c56583fe7e2fcd8d072860384fe04196ffccfa55",
     "patches": [
       "patches/0001-Add-Linux-packaging-branding-and-launcher-for-Frankenbrowser.patch",
       "patches/0002-Use-Chromium-services-in-builds-without-Brave-credentials.patch",
       "patches/0003-Add-the-workspace-model-preferences-and-service.patch",
-      "patches/0004-Add-isolated-workspaces-to-the-browser.patch"
+      "patches/0004-Add-isolated-workspaces-to-the-browser.patch",
+      "patches/0005-Copy-the-current-tab-URL-with-Ctrl-Shift-C.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }

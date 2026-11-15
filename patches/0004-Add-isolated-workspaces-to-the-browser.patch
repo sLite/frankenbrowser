@@ -1,7 +1,7 @@
-From cba36f32a82e8d6b61a300719ad79558ae61d49f Mon Sep 17 00:00:00 2001
+From a415e465d08e25d34791332f58163be34f10695a Mon Sep 17 00:00:00 2001
 From: Armin Walland <armin@wal.land>
 Date: Sun, 15 Nov 2026 12:05:10 +0100
-Subject: [PATCH 4/4] Add isolated workspaces to the browser
+Subject: [PATCH 4/5] Add isolated workspaces to the browser
 
 Each workspace maps to its own container storage partition. Navigations,
 new tabs, popups and restores inherit the active workspace; tab strips,
@@ -163,7 +163,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 rewrite/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc.yaml
 
 diff --git a/app/brave_command_ids.h b/app/brave_command_ids.h
-index 1ff8ca1a1b0..e4a0c9e4ce1 100644
+index 1ff8ca1a1..e4a0c9e4c 100644
 --- a/app/brave_command_ids.h
 +++ b/app/brave_command_ids.h
 @@ -177,6 +177,11 @@
@@ -179,7 +179,7 @@ index 1ff8ca1a1b0..e4a0c9e4ce1 100644
  
  #endif  // BRAVE_APP_BRAVE_COMMAND_IDS_H_
 diff --git a/app/brave_generated_resources.grd b/app/brave_generated_resources.grd
-index 8e8926ddf63..1fd395c6bac 100644
+index 8e8926ddf..1fd395c6b 100644
 --- a/app/brave_generated_resources.grd
 +++ b/app/brave_generated_resources.grd
 @@ -246,6 +246,59 @@
@@ -243,7 +243,7 @@ index 8e8926ddf63..1fd395c6bac 100644
          <message name="IDS_WORKSPACE_SAVE_DIALOG_TITLE" desc="Title of the dialog asking the user to name a workspace">
            Save Current Windows and Tabs as Space
 diff --git a/app/brave_settings_strings.grdp b/app/brave_settings_strings.grdp
-index 97559d3ba70..793eac10a7b 100644
+index 97559d3ba..793eac10a 100644
 --- a/app/brave_settings_strings.grdp
 +++ b/app/brave_settings_strings.grdp
 @@ -146,6 +146,60 @@
@@ -308,7 +308,7 @@ index 97559d3ba70..793eac10a7b 100644
    <if expr="enable_traffic_control">
      <message name="IDS_SETTINGS_TRAFFIC_CONTROL_SECTION_LABEL" desc="The label for section containing Traffic Control settings" formatter_data="webui=TrafficControl">
 diff --git a/browser/brave_content_browser_client.cc b/browser/brave_content_browser_client.cc
-index 87dfd748cec..85f7f8d503c 100644
+index 87dfd748c..85f7f8d50 100644
 --- a/browser/brave_content_browser_client.cc
 +++ b/browser/brave_content_browser_client.cc
 @@ -256,6 +256,7 @@ using extensions::ChromeContentBrowserClientExtensionsPart;
@@ -330,7 +330,7 @@ index 87dfd748cec..85f7f8d503c 100644
  
    content::NavigationHandle& navigation_handle = registry.GetNavigationHandle();
 diff --git a/browser/browser_context_keyed_service_factories.cc b/browser/browser_context_keyed_service_factories.cc
-index 99b56580e68..58d1d2a8cec 100644
+index 99b56580e..58d1d2a8c 100644
 --- a/browser/browser_context_keyed_service_factories.cc
 +++ b/browser/browser_context_keyed_service_factories.cc
 @@ -123,6 +123,7 @@
@@ -350,7 +350,7 @@ index 99b56580e68..58d1d2a8cec 100644
  
  #if BUILDFLAG(ENABLE_TRAFFIC_CONTROL)
 diff --git a/browser/containers/BUILD.gn b/browser/containers/BUILD.gn
-index 26de3d7d1b8..30e04c7323f 100644
+index 26de3d7d1..30e04c732 100644
 --- a/browser/containers/BUILD.gn
 +++ b/browser/containers/BUILD.gn
 @@ -44,6 +44,7 @@ source_set("navigator") {
@@ -363,7 +363,7 @@ index 26de3d7d1b8..30e04c7323f 100644
      "//brave/components/containers/core/common",
 diff --git a/browser/frankenbrowser/BUILD.gn b/browser/frankenbrowser/BUILD.gn
 new file mode 100644
-index 00000000000..b268afc739a
+index 000000000..b268afc73
 --- /dev/null
 +++ b/browser/frankenbrowser/BUILD.gn
 @@ -0,0 +1,138 @@
@@ -507,7 +507,7 @@ index 00000000000..b268afc739a
 +}
 diff --git a/browser/frankenbrowser/essentials.cc b/browser/frankenbrowser/essentials.cc
 new file mode 100644
-index 00000000000..32d71208f09
+index 000000000..32d71208f
 --- /dev/null
 +++ b/browser/frankenbrowser/essentials.cc
 @@ -0,0 +1,346 @@
@@ -859,7 +859,7 @@ index 00000000000..32d71208f09
 +}  // namespace frankenbrowser
 diff --git a/browser/frankenbrowser/essentials.h b/browser/frankenbrowser/essentials.h
 new file mode 100644
-index 00000000000..c281fb0e52e
+index 000000000..c281fb0e5
 --- /dev/null
 +++ b/browser/frankenbrowser/essentials.h
 @@ -0,0 +1,55 @@
@@ -920,7 +920,7 @@ index 00000000000..c281fb0e52e
 +#endif
 diff --git a/browser/frankenbrowser/pinned_address.cc b/browser/frankenbrowser/pinned_address.cc
 new file mode 100644
-index 00000000000..69f7c14b723
+index 000000000..69f7c14b7
 --- /dev/null
 +++ b/browser/frankenbrowser/pinned_address.cc
 @@ -0,0 +1,176 @@
@@ -1102,7 +1102,7 @@ index 00000000000..69f7c14b723
 +}  // namespace frankenbrowser
 diff --git a/browser/frankenbrowser/pinned_address.h b/browser/frankenbrowser/pinned_address.h
 new file mode 100644
-index 00000000000..26010f55fd7
+index 000000000..26010f55f
 --- /dev/null
 +++ b/browser/frankenbrowser/pinned_address.h
 @@ -0,0 +1,72 @@
@@ -1180,7 +1180,7 @@ index 00000000000..26010f55fd7
 +#endif  // BRAVE_BROWSER_FRANKENBROWSER_PINNED_ADDRESS_H_
 diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
 new file mode 100644
-index 00000000000..c716b286d60
+index 000000000..c716b286d
 --- /dev/null
 +++ b/browser/frankenbrowser/workspace_browsertest.cc
 @@ -0,0 +1,1701 @@
@@ -2887,7 +2887,7 @@ index 00000000000..c716b286d60
 +}  // namespace frankenbrowser
 diff --git a/browser/frankenbrowser/workspace_color.cc b/browser/frankenbrowser/workspace_color.cc
 new file mode 100644
-index 00000000000..84b48110c83
+index 000000000..84b48110c
 --- /dev/null
 +++ b/browser/frankenbrowser/workspace_color.cc
 @@ -0,0 +1,60 @@
@@ -2953,7 +2953,7 @@ index 00000000000..84b48110c83
 +}  // namespace frankenbrowser
 diff --git a/browser/frankenbrowser/workspace_color.h b/browser/frankenbrowser/workspace_color.h
 new file mode 100644
-index 00000000000..aebfa48d7e6
+index 000000000..aebfa48d7
 --- /dev/null
 +++ b/browser/frankenbrowser/workspace_color.h
 @@ -0,0 +1,31 @@
@@ -2990,7 +2990,7 @@ index 00000000000..aebfa48d7e6
 +#endif  // BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_COLOR_H_
 diff --git a/browser/frankenbrowser/workspace_navigation.cc b/browser/frankenbrowser/workspace_navigation.cc
 new file mode 100644
-index 00000000000..e8e812ba6ab
+index 000000000..e8e812ba6
 --- /dev/null
 +++ b/browser/frankenbrowser/workspace_navigation.cc
 @@ -0,0 +1,102 @@
@@ -3098,7 +3098,7 @@ index 00000000000..e8e812ba6ab
 +}  // namespace frankenbrowser
 diff --git a/browser/frankenbrowser/workspace_navigation.h b/browser/frankenbrowser/workspace_navigation.h
 new file mode 100644
-index 00000000000..ce9fc655d93
+index 000000000..ce9fc655d
 --- /dev/null
 +++ b/browser/frankenbrowser/workspace_navigation.h
 @@ -0,0 +1,18 @@
@@ -3122,7 +3122,7 @@ index 00000000000..ce9fc655d93
 +#endif  // BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_NAVIGATION_H_
 diff --git a/browser/frankenbrowser/workspace_navigation_throttle.cc b/browser/frankenbrowser/workspace_navigation_throttle.cc
 new file mode 100644
-index 00000000000..36e15057fba
+index 000000000..36e15057f
 --- /dev/null
 +++ b/browser/frankenbrowser/workspace_navigation_throttle.cc
 @@ -0,0 +1,86 @@
@@ -3214,7 +3214,7 @@ index 00000000000..36e15057fba
 +}  // namespace frankenbrowser
 diff --git a/browser/frankenbrowser/workspace_navigation_throttle.h b/browser/frankenbrowser/workspace_navigation_throttle.h
 new file mode 100644
-index 00000000000..3d69bfc901a
+index 000000000..3d69bfc90
 --- /dev/null
 +++ b/browser/frankenbrowser/workspace_navigation_throttle.h
 @@ -0,0 +1,24 @@
@@ -3244,7 +3244,7 @@ index 00000000000..3d69bfc901a
 +#endif  // BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_NAVIGATION_THROTTLE_H_
 diff --git a/browser/frankenbrowser/workspace_service_factory.cc b/browser/frankenbrowser/workspace_service_factory.cc
 new file mode 100644
-index 00000000000..bd2fe78c225
+index 000000000..bd2fe78c2
 --- /dev/null
 +++ b/browser/frankenbrowser/workspace_service_factory.cc
 @@ -0,0 +1,291 @@
@@ -3541,7 +3541,7 @@ index 00000000000..bd2fe78c225
 +}  // namespace frankenbrowser
 diff --git a/browser/frankenbrowser/workspace_service_factory.h b/browser/frankenbrowser/workspace_service_factory.h
 new file mode 100644
-index 00000000000..d0d08844125
+index 000000000..d0d088441
 --- /dev/null
 +++ b/browser/frankenbrowser/workspace_service_factory.h
 @@ -0,0 +1,30 @@
@@ -3577,7 +3577,7 @@ index 00000000000..d0d08844125
 +#endif  // BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_SERVICE_FACTORY_H_
 diff --git a/browser/frankenbrowser/workspace_tab_utils.cc b/browser/frankenbrowser/workspace_tab_utils.cc
 new file mode 100644
-index 00000000000..22de4000d4b
+index 000000000..22de4000d
 --- /dev/null
 +++ b/browser/frankenbrowser/workspace_tab_utils.cc
 @@ -0,0 +1,76 @@
@@ -3659,7 +3659,7 @@ index 00000000000..22de4000d4b
 +}  // namespace frankenbrowser
 diff --git a/browser/frankenbrowser/workspace_tab_utils.h b/browser/frankenbrowser/workspace_tab_utils.h
 new file mode 100644
-index 00000000000..999e701b059
+index 000000000..999e701b0
 --- /dev/null
 +++ b/browser/frankenbrowser/workspace_tab_utils.h
 @@ -0,0 +1,26 @@
@@ -3690,7 +3690,7 @@ index 00000000000..999e701b059
 +}  // namespace frankenbrowser
 +#endif  // BRAVE_BROWSER_FRANKENBROWSER_WORKSPACE_TAB_UTILS_H_
 diff --git a/browser/history_embeddings/BUILD.gn b/browser/history_embeddings/BUILD.gn
-index 2726cbe2ae9..753cbf0f067 100644
+index 2726cbe2a..753cbf0f0 100644
 --- a/browser/history_embeddings/BUILD.gn
 +++ b/browser/history_embeddings/BUILD.gn
 @@ -49,6 +49,9 @@ source_set("open_tab_search") {
@@ -3704,7 +3704,7 @@ index 2726cbe2ae9..753cbf0f067 100644
      "//chrome/browser/ui/browser_window",
      "//chrome/browser/ui/tabs:tab_strip",
 diff --git a/browser/history_embeddings/open_tab_search.cc b/browser/history_embeddings/open_tab_search.cc
-index 5b8f3a61e0a..dd2de258dc9 100644
+index 5b8f3a61e..dd2de258d 100644
 --- a/browser/history_embeddings/open_tab_search.cc
 +++ b/browser/history_embeddings/open_tab_search.cc
 @@ -18,6 +18,9 @@
@@ -3779,7 +3779,7 @@ index 5b8f3a61e0a..dd2de258dc9 100644
    // No tracked tabs to rank against — `SnapshotOpenTabs` only keeps
    // tracked-browser HTTP(S) tabs, so non-normal windows, other profiles and
 diff --git a/browser/resources/settings/brave_content_page/containers.html.ts b/browser/resources/settings/brave_content_page/containers.html.ts
-index 6c47d7376a7..4c9c11164e1 100644
+index 6c47d7376..4c9c11164 100644
 --- a/browser/resources/settings/brave_content_page/containers.html.ts
 +++ b/browser/resources/settings/brave_content_page/containers.html.ts
 @@ -15,7 +15,9 @@ import './containers_icon.js'
@@ -3801,7 +3801,7 @@ index 6c47d7376a7..4c9c11164e1 100644
 +    <!--_html_template_end_-->`}`
  }
 diff --git a/browser/resources/settings/brave_content_page/containers.ts b/browser/resources/settings/brave_content_page/containers.ts
-index b807f39d942..b17ead2f3b4 100644
+index b807f39d9..b17ead2f3 100644
 --- a/browser/resources/settings/brave_content_page/containers.ts
 +++ b/browser/resources/settings/brave_content_page/containers.ts
 @@ -11,6 +11,8 @@ import '../controls/settings_toggle_button.js'
@@ -3834,7 +3834,7 @@ index b807f39d942..b17ead2f3b4 100644
      })
 diff --git a/browser/resources/settings/brave_content_page/workspace_containers.css b/browser/resources/settings/brave_content_page/workspace_containers.css
 new file mode 100644
-index 00000000000..9c61014318f
+index 000000000..9c6101431
 --- /dev/null
 +++ b/browser/resources/settings/brave_content_page/workspace_containers.css
 @@ -0,0 +1,144 @@
@@ -3984,7 +3984,7 @@ index 00000000000..9c61014318f
 +}
 diff --git a/browser/resources/settings/brave_content_page/workspace_containers.html.ts b/browser/resources/settings/brave_content_page/workspace_containers.html.ts
 new file mode 100644
-index 00000000000..5a25d254663
+index 000000000..5a25d2546
 --- /dev/null
 +++ b/browser/resources/settings/brave_content_page/workspace_containers.html.ts
 @@ -0,0 +1,261 @@
@@ -4251,7 +4251,7 @@ index 00000000000..5a25d254663
 +}
 diff --git a/browser/resources/settings/brave_content_page/workspace_containers.ts b/browser/resources/settings/brave_content_page/workspace_containers.ts
 new file mode 100644
-index 00000000000..8934a65de10
+index 000000000..8934a65de
 --- /dev/null
 +++ b/browser/resources/settings/brave_content_page/workspace_containers.ts
 @@ -0,0 +1,328 @@
@@ -4584,7 +4584,7 @@ index 00000000000..8934a65de10
 +  SettingsWorkspaceContainersElement,
 +)
 diff --git a/browser/resources/settings/sources.gni b/browser/resources/settings/sources.gni
-index 6e8d1ef7506..cd68ce1c0ca 100644
+index 6e8d1ef75..cd68ce1c0 100644
 --- a/browser/resources/settings/sources.gni
 +++ b/browser/resources/settings/sources.gni
 @@ -289,11 +289,14 @@ if (enable_containers) {
@@ -4603,7 +4603,7 @@ index 6e8d1ef7506..cd68ce1c0ca 100644
    ]
    brave_settings_mojo_files_deps +=
 diff --git a/browser/sources.gni b/browser/sources.gni
-index 0ef8474931f..e194c8ec182 100644
+index 0ef847493..e194c8ec1 100644
 --- a/browser/sources.gni
 +++ b/browser/sources.gni
 @@ -532,6 +532,7 @@ if (enable_containers) {
@@ -4615,7 +4615,7 @@ index 0ef8474931f..e194c8ec182 100644
      "//brave/components/containers/content/browser:tab_restore",
      "//brave/components/containers/core/browser",
 diff --git a/browser/ui/BUILD.gn b/browser/ui/BUILD.gn
-index 5772aabd130..84e94e7b345 100644
+index 5772aabd1..84e94e7b3 100644
 --- a/browser/ui/BUILD.gn
 +++ b/browser/ui/BUILD.gn
 @@ -61,6 +61,7 @@ source_set("ui") {
@@ -4643,7 +4643,7 @@ index 5772aabd130..84e94e7b345 100644
        "//brave/browser/ui/tabs:tabs_public",
        "//brave/browser/ui/views/page_action",
 diff --git a/browser/ui/brave_browser_command_controller.cc b/browser/ui/brave_browser_command_controller.cc
-index c02d4edd203..964e98377a3 100644
+index c02d4edd2..964e98377 100644
 --- a/browser/ui/brave_browser_command_controller.cc
 +++ b/browser/ui/brave_browser_command_controller.cc
 @@ -69,6 +69,12 @@
@@ -4683,7 +4683,7 @@ index c02d4edd203..964e98377a3 100644
                                      id, *browser_->GetProfile()->GetPrefs())
               ? ExecuteBraveCommandWithDisposition(id, disposition, time_stamp)
 diff --git a/browser/ui/browser_commands.cc b/browser/ui/browser_commands.cc
-index 8322d163439..442cc02cd12 100644
+index 8322d1634..442cc02cd 100644
 --- a/browser/ui/browser_commands.cc
 +++ b/browser/ui/browser_commands.cc
 @@ -29,6 +29,7 @@
@@ -4725,7 +4725,7 @@ index 8322d163439..442cc02cd12 100644
      // Keep the first occurrence of each URL and mark the rest for closing.
      if (!urls.insert(tab->GetVisibleURL()).second) {
 diff --git a/browser/ui/browser_window/internal/brave_browser_window_features.cc b/browser/ui/browser_window/internal/brave_browser_window_features.cc
-index 9ce95fee27a..30c88ebce88 100644
+index 9ce95fee2..30c88ebce 100644
 --- a/browser/ui/browser_window/internal/brave_browser_window_features.cc
 +++ b/browser/ui/browser_window/internal/brave_browser_window_features.cc
 @@ -10,6 +10,7 @@
@@ -4747,7 +4747,7 @@ index 9ce95fee27a..30c88ebce88 100644
      workspaces_bubble_controller_ =
          GetUserDataFactory().CreateInstance<WorkspacesBubbleController>(
 diff --git a/browser/ui/color/brave_color_mixer.cc b/browser/ui/color/brave_color_mixer.cc
-index 2b6acb7308c..21a2c9e16d6 100644
+index 2b6acb730..21a2c9e16 100644
 --- a/browser/ui/color/brave_color_mixer.cc
 +++ b/browser/ui/color/brave_color_mixer.cc
 @@ -156,7 +156,7 @@ void AddBraveVpnColorMixer(ui::ColorProvider* provider,
@@ -4783,7 +4783,7 @@ index 2b6acb7308c..21a2c9e16d6 100644
        nala::kColorPrimitivePrimary60};
    postprocessing_mixer[kColorToolbarInkDrop] = {nala::kColorPrimitiveNeutral10};
 diff --git a/browser/ui/darker_theme/darker_theme_color_transform_factory.cc b/browser/ui/darker_theme/darker_theme_color_transform_factory.cc
-index 47ae5e12515..08369765847 100644
+index 47ae5e125..083697658 100644
 --- a/browser/ui/darker_theme/darker_theme_color_transform_factory.cc
 +++ b/browser/ui/darker_theme/darker_theme_color_transform_factory.cc
 @@ -5,6 +5,8 @@
@@ -4833,7 +4833,7 @@ index 47ae5e12515..08369765847 100644
  
  }  // namespace darker_theme
 diff --git a/browser/ui/darker_theme/darker_theme_color_transform_factory.h b/browser/ui/darker_theme/darker_theme_color_transform_factory.h
-index 965271a9589..efe222b4a98 100644
+index 965271a95..efe222b4a 100644
 --- a/browser/ui/darker_theme/darker_theme_color_transform_factory.h
 +++ b/browser/ui/darker_theme/darker_theme_color_transform_factory.h
 @@ -6,6 +6,7 @@
@@ -4857,7 +4857,7 @@ index 965271a9589..efe222b4a98 100644
  
  #endif  // BRAVE_BROWSER_UI_DARKER_THEME_DARKER_THEME_COLOR_TRANSFORM_FACTORY_H_
 diff --git a/browser/ui/tabs/BUILD.gn b/browser/ui/tabs/BUILD.gn
-index a46c35479ec..155d9f6d77e 100644
+index a46c35479..155d9f6d7 100644
 --- a/browser/ui/tabs/BUILD.gn
 +++ b/browser/ui/tabs/BUILD.gn
 @@ -89,6 +89,7 @@ if (!is_android) {
@@ -4869,7 +4869,7 @@ index a46c35479ec..155d9f6d77e 100644
        "//brave/browser/misc_metrics:misc_metrics_impl",
        "//brave/browser/new_tab",
 diff --git a/browser/ui/tabs/brave_tab_color_mixer.cc b/browser/ui/tabs/brave_tab_color_mixer.cc
-index afb00320569..e7a808bb5e5 100644
+index afb003205..e7a808bb5 100644
 --- a/browser/ui/tabs/brave_tab_color_mixer.cc
 +++ b/browser/ui/tabs/brave_tab_color_mixer.cc
 @@ -5,6 +5,7 @@
@@ -5000,7 +5000,7 @@ index afb00320569..e7a808bb5e5 100644
                                         const ui::ColorProviderKey& key) {
    auto& mixer = provider->AddMixer();
 diff --git a/browser/ui/tabs/brave_tab_features.cc b/browser/ui/tabs/brave_tab_features.cc
-index ed2ecb1d91e..02ac16df60d 100644
+index ed2ecb1d9..02ac16df6 100644
 --- a/browser/ui/tabs/brave_tab_features.cc
 +++ b/browser/ui/tabs/brave_tab_features.cc
 @@ -12,6 +12,7 @@
@@ -5020,7 +5020,7 @@ index ed2ecb1d91e..02ac16df60d 100644
    // contents, so Brave's helpers are re-attached to it on discard.
    will_discard_contents_subscription_ =
 diff --git a/browser/ui/tabs/brave_tab_menu_model.cc b/browser/ui/tabs/brave_tab_menu_model.cc
-index 3729c427512..d09e737167a 100644
+index 3729c4275..d09e73716 100644
 --- a/browser/ui/tabs/brave_tab_menu_model.cc
 +++ b/browser/ui/tabs/brave_tab_menu_model.cc
 @@ -11,14 +11,22 @@
@@ -5212,7 +5212,7 @@ index 3729c427512..d09e737167a 100644
    int id = IDS_RESTORE_TAB;
  
 diff --git a/browser/ui/tabs/brave_tab_menu_model.h b/browser/ui/tabs/brave_tab_menu_model.h
-index aaf3222bf30..ceba7a0d707 100644
+index aaf3222bf..ceba7a0d7 100644
 --- a/browser/ui/tabs/brave_tab_menu_model.h
 +++ b/browser/ui/tabs/brave_tab_menu_model.h
 @@ -14,6 +14,7 @@
@@ -5242,7 +5242,7 @@ index aaf3222bf30..ceba7a0d707 100644
  #if BUILDFLAG(ENABLE_CONTAINERS)
    std::unique_ptr<containers::ContainersMenuModel::Delegate>
 diff --git a/browser/ui/tabs/brave_tab_strip_model.cc b/browser/ui/tabs/brave_tab_strip_model.cc
-index 1f2f8445450..070fce8cb6f 100644
+index 1f2f84454..070fce8cb 100644
 --- a/browser/ui/tabs/brave_tab_strip_model.cc
 +++ b/browser/ui/tabs/brave_tab_strip_model.cc
 @@ -12,6 +12,7 @@
@@ -5301,7 +5301,7 @@ index 1f2f8445450..070fce8cb6f 100644
  }
  
 diff --git a/browser/ui/tabs/public/brave_tab_features.h b/browser/ui/tabs/public/brave_tab_features.h
-index 04edc10eb78..20c6c604ea9 100644
+index 04edc10eb..20c6c604e 100644
 --- a/browser/ui/tabs/public/brave_tab_features.h
 +++ b/browser/ui/tabs/public/brave_tab_features.h
 @@ -41,6 +41,10 @@ namespace playlist {
@@ -5326,7 +5326,7 @@ index 04edc10eb78..20c6c604ea9 100644
    // for the upload flow.
    std::unique_ptr<image_metadata_stripper::FileUploadController>
 diff --git a/browser/ui/views/frame/brave_browser_widget.cc b/browser/ui/views/frame/brave_browser_widget.cc
-index 3246e22574f..d1f34e86058 100644
+index 3246e2257..d1f34e860 100644
 --- a/browser/ui/views/frame/brave_browser_widget.cc
 +++ b/browser/ui/views/frame/brave_browser_widget.cc
 @@ -5,6 +5,9 @@
@@ -5392,7 +5392,7 @@ index 3246e22574f..d1f34e86058 100644
    return key;
  }
 diff --git a/browser/ui/views/frame/brave_browser_widget.h b/browser/ui/views/frame/brave_browser_widget.h
-index a95674cb59e..20fc16fc66a 100644
+index a95674cb5..20fc16fc6 100644
 --- a/browser/ui/views/frame/brave_browser_widget.h
 +++ b/browser/ui/views/frame/brave_browser_widget.h
 @@ -6,10 +6,14 @@
@@ -5425,7 +5425,7 @@ index a95674cb59e..20fc16fc66a 100644
  
  #endif  // BRAVE_BROWSER_UI_VIEWS_FRAME_BRAVE_BROWSER_WIDGET_H_
 diff --git a/browser/ui/views/frame/brave_tab_strip_region_view.cc b/browser/ui/views/frame/brave_tab_strip_region_view.cc
-index 84f7e729f8f..d9c6db8f4bb 100644
+index 84f7e729f..d9c6db8f4 100644
 --- a/browser/ui/views/frame/brave_tab_strip_region_view.cc
 +++ b/browser/ui/views/frame/brave_tab_strip_region_view.cc
 @@ -9,6 +9,7 @@
@@ -5447,7 +5447,7 @@ index 84f7e729f8f..d9c6db8f4bb 100644
    }
  
 diff --git a/browser/ui/views/frame/layout/brave_browser_view_tabbed_layout_impl.cc b/browser/ui/views/frame/layout/brave_browser_view_tabbed_layout_impl.cc
-index ef82db977b0..5bf0e89dd1b 100644
+index ef82db977..5bf0e89dd 100644
 --- a/browser/ui/views/frame/layout/brave_browser_view_tabbed_layout_impl.cc
 +++ b/browser/ui/views/frame/layout/brave_browser_view_tabbed_layout_impl.cc
 @@ -517,7 +517,15 @@ void BraveBrowserViewTabbedLayoutImpl::CalculateBraveVerticalTabStripLayout(
@@ -5494,7 +5494,7 @@ index ef82db977b0..5bf0e89dd1b 100644
  
  gfx::Insets BraveBrowserViewTabbedLayoutImpl::GetContentsMargins() const {
 diff --git a/browser/ui/views/frame/vertical_tabs/BUILD.gn b/browser/ui/views/frame/vertical_tabs/BUILD.gn
-index 81d1b86d6eb..c4e7350a00c 100644
+index 81d1b86d6..c4e7350a0 100644
 --- a/browser/ui/views/frame/vertical_tabs/BUILD.gn
 +++ b/browser/ui/views/frame/vertical_tabs/BUILD.gn
 @@ -31,6 +31,7 @@ source_set("vertical_tabs") {
@@ -5506,7 +5506,7 @@ index 81d1b86d6eb..c4e7350a00c 100644
      "//brave/components/vector_icons",
      "//chrome/app:command_ids",
 diff --git a/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.cc b/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.cc
-index 0521e0d01d9..c3f1eb28b60 100644
+index 0521e0d01..c3f1eb28b 100644
 --- a/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.cc
 +++ b/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.cc
 @@ -32,7 +32,10 @@
@@ -5597,7 +5597,7 @@ index 0521e0d01d9..c3f1eb28b60 100644
  
  void BraveVerticalTabStripRegionView::ResetExpandedWidth() {
 diff --git a/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h b/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h
-index c4caa36e2e6..e10a1e40f03 100644
+index c4caa36e2..e10a1e40f 100644
 --- a/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h
 +++ b/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h
 @@ -36,6 +36,8 @@ class BrowserView;
@@ -5638,7 +5638,7 @@ index c4caa36e2e6..e10a1e40f03 100644
    raw_ptr<views::View> resize_area_ = nullptr;
    std::optional<int> resize_offset_;
 diff --git a/browser/ui/views/page_action/BUILD.gn b/browser/ui/views/page_action/BUILD.gn
-index 75ae76a348d..d9241dda585 100644
+index 75ae76a34..d9241dda5 100644
 --- a/browser/ui/views/page_action/BUILD.gn
 +++ b/browser/ui/views/page_action/BUILD.gn
 @@ -26,7 +26,9 @@ source_set("page_action") {
@@ -5652,7 +5652,7 @@ index 75ae76a348d..d9241dda585 100644
        "//brave/components/containers/content/browser",
        "//brave/components/containers/core/browser",
 diff --git a/browser/ui/views/page_action/partitioned_storage_page_action_controller.cc b/browser/ui/views/page_action/partitioned_storage_page_action_controller.cc
-index ed85f58bfbc..fe60719c1ec 100644
+index ed85f58bf..fe60719c1 100644
 --- a/browser/ui/views/page_action/partitioned_storage_page_action_controller.cc
 +++ b/browser/ui/views/page_action/partitioned_storage_page_action_controller.cc
 @@ -14,20 +14,27 @@
@@ -5775,7 +5775,7 @@ index ed85f58bfbc..fe60719c1ec 100644
    CHECK_DEREF(action_item_for_menu_).SetIsShowingBubble(false);
    action_item_for_menu_ = nullptr;
 diff --git a/browser/ui/views/page_action/partitioned_storage_page_action_controller.h b/browser/ui/views/page_action/partitioned_storage_page_action_controller.h
-index 0b19c74945c..1ab3cfa0505 100644
+index 0b19c7494..1ab3cfa05 100644
 --- a/browser/ui/views/page_action/partitioned_storage_page_action_controller.h
 +++ b/browser/ui/views/page_action/partitioned_storage_page_action_controller.h
 @@ -61,6 +61,8 @@ class PartitionedStoragePageActionController {
@@ -5796,7 +5796,7 @@ index 0b19c74945c..1ab3cfa0505 100644
    std::unique_ptr<brave::ContainersTabMenuModelDelegate>
        containers_menu_delegate_;
 diff --git a/browser/ui/views/tabs/brave_tab.cc b/browser/ui/views/tabs/brave_tab.cc
-index f1fdc33fb9a..ec7ab28ea69 100644
+index f1fdc33fb..ec7ab28ea 100644
 --- a/browser/ui/views/tabs/brave_tab.cc
 +++ b/browser/ui/views/tabs/brave_tab.cc
 @@ -19,6 +19,7 @@
@@ -5849,7 +5849,7 @@ index f1fdc33fb9a..ec7ab28ea69 100644
  }
  
 diff --git a/browser/ui/views/tabs/brave_tab_container.cc b/browser/ui/views/tabs/brave_tab_container.cc
-index ce49d8685ed..13bd52ee391 100644
+index ce49d8685..13bd52ee3 100644
 --- a/browser/ui/views/tabs/brave_tab_container.cc
 +++ b/browser/ui/views/tabs/brave_tab_container.cc
 @@ -19,6 +19,10 @@
@@ -6008,7 +6008,7 @@ index ce49d8685ed..13bd52ee391 100644
      return;
    }
 diff --git a/browser/ui/views/tabs/brave_tab_container.h b/browser/ui/views/tabs/brave_tab_container.h
-index ae7aebc6a46..be583182208 100644
+index ae7aebc6a..be5831822 100644
 --- a/browser/ui/views/tabs/brave_tab_container.h
 +++ b/browser/ui/views/tabs/brave_tab_container.h
 @@ -225,6 +225,8 @@ class BraveTabContainer : public TabContainer,
@@ -6030,7 +6030,7 @@ index ae7aebc6a46..be583182208 100644
    // Size we last laid out at.
    std::optional<gfx::Size> last_layout_size_;
 diff --git a/browser/ui/views/tabs/brave_tab_strip_layout_helper.cc b/browser/ui/views/tabs/brave_tab_strip_layout_helper.cc
-index 1029509c2d4..44d9c9fc66e 100644
+index 1029509c2..44d9c9fc6 100644
 --- a/browser/ui/views/tabs/brave_tab_strip_layout_helper.cc
 +++ b/browser/ui/views/tabs/brave_tab_strip_layout_helper.cc
 @@ -77,12 +77,21 @@ void CalculateVerticalLayout(const std::vector<TabWidthConstraints>& tabs,
@@ -6059,7 +6059,7 @@ index 1029509c2d4..44d9c9fc66e 100644
               kPinnedUnpinnedSeparatorHeight;
    }
 diff --git a/browser/ui/views/toolbar/brave_toolbar_view.cc b/browser/ui/views/toolbar/brave_toolbar_view.cc
-index d546d222f2a..9f8d2fd0484 100644
+index d546d222f..9f8d2fd04 100644
 --- a/browser/ui/views/toolbar/brave_toolbar_view.cc
 +++ b/browser/ui/views/toolbar/brave_toolbar_view.cc
 @@ -18,6 +18,7 @@
@@ -6081,7 +6081,7 @@ index d546d222f2a..9f8d2fd0484 100644
        browser_->GetProfile()->IsOffTheRecord()) {
      return;
 diff --git a/browser/ui/views/workspaces/BUILD.gn b/browser/ui/views/workspaces/BUILD.gn
-index 68ab352029c..5e8ef4f7154 100644
+index 68ab35202..5e8ef4f71 100644
 --- a/browser/ui/views/workspaces/BUILD.gn
 +++ b/browser/ui/views/workspaces/BUILD.gn
 @@ -5,10 +5,18 @@
@@ -6148,7 +6148,7 @@ index 68ab352029c..5e8ef4f7154 100644
  
 diff --git a/browser/ui/views/workspaces/essentials_view.cc b/browser/ui/views/workspaces/essentials_view.cc
 new file mode 100644
-index 00000000000..e4e173a9d62
+index 000000000..e4e173a9d
 --- /dev/null
 +++ b/browser/ui/views/workspaces/essentials_view.cc
 @@ -0,0 +1,621 @@
@@ -6775,7 +6775,7 @@ index 00000000000..e4e173a9d62
 +END_METADATA
 diff --git a/browser/ui/views/workspaces/essentials_view.h b/browser/ui/views/workspaces/essentials_view.h
 new file mode 100644
-index 00000000000..8c3729b4063
+index 000000000..8c3729b40
 --- /dev/null
 +++ b/browser/ui/views/workspaces/essentials_view.h
 @@ -0,0 +1,112 @@
@@ -6892,7 +6892,7 @@ index 00000000000..8c3729b4063
 +};
 +#endif
 diff --git a/browser/ui/views/workspaces/save_workspace_dialog.cc b/browser/ui/views/workspaces/save_workspace_dialog.cc
-index 71f22fbd66f..7f170dbf5f7 100644
+index 71f22fbd6..7f170dbf5 100644
 --- a/browser/ui/views/workspaces/save_workspace_dialog.cc
 +++ b/browser/ui/views/workspaces/save_workspace_dialog.cc
 @@ -11,8 +11,13 @@
@@ -7033,7 +7033,7 @@ index 71f22fbd66f..7f170dbf5f7 100644
 +      workspace_name_.find_first_not_of(" \t\r\n") != std::string::npos);
  }
 diff --git a/browser/ui/views/workspaces/save_workspace_dialog.h b/browser/ui/views/workspaces/save_workspace_dialog.h
-index 952b843c50e..e9b9e5f5c6c 100644
+index 952b843c5..e9b9e5f5c 100644
 --- a/browser/ui/views/workspaces/save_workspace_dialog.h
 +++ b/browser/ui/views/workspaces/save_workspace_dialog.h
 @@ -35,14 +35,14 @@ class SaveWorkspaceDialog : public views::DialogDelegate,
@@ -7065,7 +7065,7 @@ index 952b843c50e..e9b9e5f5c6c 100644
  #endif  // BRAVE_BROWSER_UI_VIEWS_WORKSPACES_SAVE_WORKSPACE_DIALOG_H_
 diff --git a/browser/ui/views/workspaces/workspace_color_picker.cc b/browser/ui/views/workspaces/workspace_color_picker.cc
 new file mode 100644
-index 00000000000..ccce846b0bf
+index 000000000..ccce846b0
 --- /dev/null
 +++ b/browser/ui/views/workspaces/workspace_color_picker.cc
 @@ -0,0 +1,221 @@
@@ -7292,7 +7292,7 @@ index 00000000000..ccce846b0bf
 +END_METADATA
 diff --git a/browser/ui/views/workspaces/workspace_color_picker.h b/browser/ui/views/workspaces/workspace_color_picker.h
 new file mode 100644
-index 00000000000..1c08609a348
+index 000000000..1c08609a3
 --- /dev/null
 +++ b/browser/ui/views/workspaces/workspace_color_picker.h
 @@ -0,0 +1,38 @@
@@ -7336,7 +7336,7 @@ index 00000000000..1c08609a348
 +#endif  // BRAVE_BROWSER_UI_VIEWS_WORKSPACES_WORKSPACE_COLOR_PICKER_H_
 diff --git a/browser/ui/views/workspaces/workspace_icon_picker.cc b/browser/ui/views/workspaces/workspace_icon_picker.cc
 new file mode 100644
-index 00000000000..80e48464d9e
+index 000000000..80e48464d
 --- /dev/null
 +++ b/browser/ui/views/workspaces/workspace_icon_picker.cc
 @@ -0,0 +1,178 @@
@@ -7520,7 +7520,7 @@ index 00000000000..80e48464d9e
 +END_METADATA
 diff --git a/browser/ui/views/workspaces/workspace_icon_picker.h b/browser/ui/views/workspaces/workspace_icon_picker.h
 new file mode 100644
-index 00000000000..c1473e71117
+index 000000000..c1473e711
 --- /dev/null
 +++ b/browser/ui/views/workspaces/workspace_icon_picker.h
 @@ -0,0 +1,42 @@
@@ -7567,7 +7567,7 @@ index 00000000000..c1473e71117
 +
 +#endif
 diff --git a/browser/ui/views/workspaces/workspace_row_view.cc b/browser/ui/views/workspaces/workspace_row_view.cc
-index 63ea4f266a4..427da9b19be 100644
+index 63ea4f266..427da9b19 100644
 --- a/browser/ui/views/workspaces/workspace_row_view.cc
 +++ b/browser/ui/views/workspaces/workspace_row_view.cc
 @@ -35,6 +35,9 @@
@@ -7633,7 +7633,7 @@ index 63ea4f266a4..427da9b19be 100644
      on_delete_.Run();
    }
 diff --git a/browser/ui/views/workspaces/workspace_row_view.h b/browser/ui/views/workspaces/workspace_row_view.h
-index 3400ed8a646..1944df4975d 100644
+index 3400ed8a6..1944df497 100644
 --- a/browser/ui/views/workspaces/workspace_row_view.h
 +++ b/browser/ui/views/workspaces/workspace_row_view.h
 @@ -51,7 +51,10 @@ class WorkspaceRowView : public views::View,
@@ -7660,7 +7660,7 @@ index 3400ed8a646..1944df4975d 100644
    raw_ptr<WorkspaceInfoButton> info_button_;
 diff --git a/browser/ui/views/workspaces/workspace_switcher_view.cc b/browser/ui/views/workspaces/workspace_switcher_view.cc
 new file mode 100644
-index 00000000000..92d233a98a7
+index 000000000..92d233a98
 --- /dev/null
 +++ b/browser/ui/views/workspaces/workspace_switcher_view.cc
 @@ -0,0 +1,141 @@
@@ -7807,7 +7807,7 @@ index 00000000000..92d233a98a7
 +END_METADATA
 diff --git a/browser/ui/views/workspaces/workspace_switcher_view.h b/browser/ui/views/workspaces/workspace_switcher_view.h
 new file mode 100644
-index 00000000000..df4d4d6467c
+index 000000000..df4d4d646
 --- /dev/null
 +++ b/browser/ui/views/workspaces/workspace_switcher_view.h
 @@ -0,0 +1,50 @@
@@ -7862,7 +7862,7 @@ index 00000000000..df4d4d6467c
 +
 +#endif  // BRAVE_BROWSER_UI_VIEWS_WORKSPACES_WORKSPACE_SWITCHER_VIEW_H_
 diff --git a/browser/ui/views/workspaces/workspaces_bubble_controller.cc b/browser/ui/views/workspaces/workspaces_bubble_controller.cc
-index 30b48ca6f4d..afa66401ab7 100644
+index 30b48ca6f..afa66401a 100644
 --- a/browser/ui/views/workspaces/workspaces_bubble_controller.cc
 +++ b/browser/ui/views/workspaces/workspaces_bubble_controller.cc
 @@ -48,6 +48,8 @@ void WorkspacesBubbleController::ShowBubble(views::View* anchor_view,
@@ -7898,7 +7898,7 @@ index 30b48ca6f4d..afa66401ab7 100644
        base::WrapUnique(constrained_window::CreateBrowserModalDialogViews(
            save_dialog_.get(), parent_window_));
 diff --git a/browser/ui/views/workspaces/workspaces_bubble_controller.h b/browser/ui/views/workspaces/workspaces_bubble_controller.h
-index a354d52206a..22461a7fc1f 100644
+index a354d5220..22461a7fc 100644
 --- a/browser/ui/views/workspaces/workspaces_bubble_controller.h
 +++ b/browser/ui/views/workspaces/workspaces_bubble_controller.h
 @@ -7,6 +7,7 @@
@@ -7919,7 +7919,7 @@ index a354d52206a..22461a7fc1f 100644
    // Close handlers for the two widgets. With CLIENT_OWNS_WIDGET the close path
    // is routed here synchronously and we are responsible for destroying the
 diff --git a/browser/ui/views/workspaces/workspaces_bubble_view.cc b/browser/ui/views/workspaces/workspaces_bubble_view.cc
-index 0266cba1ad1..e098695a2d8 100644
+index 0266cba1a..e098695a2 100644
 --- a/browser/ui/views/workspaces/workspaces_bubble_view.cc
 +++ b/browser/ui/views/workspaces/workspaces_bubble_view.cc
 @@ -6,17 +6,27 @@
@@ -8180,7 +8180,7 @@ index 0266cba1ad1..e098695a2d8 100644
    CHECK(service);
  
 diff --git a/browser/ui/views/workspaces/workspaces_bubble_view.h b/browser/ui/views/workspaces/workspaces_bubble_view.h
-index 2b021c04340..86accbfcb20 100644
+index 2b021c043..86accbfcb 100644
 --- a/browser/ui/views/workspaces/workspaces_bubble_view.h
 +++ b/browser/ui/views/workspaces/workspaces_bubble_view.h
 @@ -35,18 +35,23 @@ class WorkspacesBubbleView : public views::BubbleDialogDelegate {
@@ -8211,7 +8211,7 @@ index 2b021c04340..86accbfcb20 100644
  };
  
 diff --git a/browser/ui/webui/brave_settings_ui.cc b/browser/ui/webui/brave_settings_ui.cc
-index 61f8141340a..091400e6897 100644
+index 61f814134..091400e68 100644
 --- a/browser/ui/webui/brave_settings_ui.cc
 +++ b/browser/ui/webui/brave_settings_ui.cc
 @@ -121,8 +121,11 @@
@@ -8246,7 +8246,7 @@ index 61f8141340a..091400e6897 100644
  }
  #endif  // BUILDFLAG(ENABLE_CONTAINERS)
 diff --git a/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc b/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
-index 6a44cf1780b..4a4b41ad782 100644
+index 6a44cf178..4a4b41ad7 100644
 --- a/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
 +++ b/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
 @@ -32,6 +32,7 @@
@@ -8300,7 +8300,7 @@ index 6a44cf1780b..4a4b41ad782 100644
  #if BUILDFLAG(ENABLE_TRAFFIC_CONTROL)
 diff --git a/chromium_src/chrome/browser/autocomplete/tab_matcher_desktop.cc b/chromium_src/chrome/browser/autocomplete/tab_matcher_desktop.cc
 new file mode 100644
-index 00000000000..9f901d2751a
+index 000000000..9f901d275
 --- /dev/null
 +++ b/chromium_src/chrome/browser/autocomplete/tab_matcher_desktop.cc
 @@ -0,0 +1,8 @@
@@ -8313,7 +8313,7 @@ index 00000000000..9f901d2751a
 +
 +#include <chrome/browser/autocomplete/tab_matcher_desktop.cc>
 diff --git a/chromium_src/chrome/browser/sessions/session_service_base.cc b/chromium_src/chrome/browser/sessions/session_service_base.cc
-index 98c6e22c6fa..4018d1de26f 100644
+index 98c6e22c6..4018d1de2 100644
 --- a/chromium_src/chrome/browser/sessions/session_service_base.cc
 +++ b/chromium_src/chrome/browser/sessions/session_service_base.cc
 @@ -3,6 +3,8 @@
@@ -8349,7 +8349,7 @@ index 98c6e22c6fa..4018d1de26f 100644
    if (!parent || parent->type() != tabs::TabCollection::Type::TREE_NODE) {
      return;
 diff --git a/chromium_src/chrome/browser/tab_contents/tab_util.cc b/chromium_src/chrome/browser/tab_contents/tab_util.cc
-index 41b55c4a82a..c455ac8a0d4 100644
+index 41b55c4a8..c455ac8a0 100644
 --- a/chromium_src/chrome/browser/tab_contents/tab_util.cc
 +++ b/chromium_src/chrome/browser/tab_contents/tab_util.cc
 @@ -5,6 +5,8 @@
@@ -8398,7 +8398,7 @@ index 41b55c4a82a..c455ac8a0d4 100644
 +}  // namespace tab_util
  #endif  // BUILDFLAG(ENABLE_CONTAINERS)
 diff --git a/chromium_src/chrome/browser/ui/browser_live_tab_context.cc b/chromium_src/chrome/browser/ui/browser_live_tab_context.cc
-index b8409c230d3..49399d9d41c 100644
+index b8409c230..49399d9d4 100644
 --- a/chromium_src/chrome/browser/ui/browser_live_tab_context.cc
 +++ b/chromium_src/chrome/browser/ui/browser_live_tab_context.cc
 @@ -7,9 +7,12 @@
@@ -8432,7 +8432,7 @@ index b8409c230d3..49399d9d41c 100644
      return;
    }
 diff --git a/chromium_src/chrome/browser/ui/browser_tabrestore.cc b/chromium_src/chrome/browser/ui/browser_tabrestore.cc
-index e8a725851ca..5c60ba90e72 100644
+index e8a725851..5c60ba90e 100644
 --- a/chromium_src/chrome/browser/ui/browser_tabrestore.cc
 +++ b/chromium_src/chrome/browser/ui/browser_tabrestore.cc
 @@ -5,6 +5,8 @@
@@ -8480,7 +8480,7 @@ index e8a725851ca..5c60ba90e72 100644
      // tree tab session manager is only available when the browser is normal
      // browser.
 diff --git a/chromium_src/chrome/browser/ui/navigator/browser_navigator.cc b/chromium_src/chrome/browser/ui/navigator/browser_navigator.cc
-index 5928b778568..47baf3fa996 100644
+index 5928b7785..47baf3fa9 100644
 --- a/chromium_src/chrome/browser/ui/navigator/browser_navigator.cc
 +++ b/chromium_src/chrome/browser/ui/navigator/browser_navigator.cc
 @@ -13,6 +13,10 @@
@@ -8511,7 +8511,7 @@ index 5928b778568..47baf3fa996 100644
  
  std::optional<content::StoragePartitionConfig>
 diff --git a/chromium_src/chrome/browser/ui/tabs/tab_strip_model.cc b/chromium_src/chrome/browser/ui/tabs/tab_strip_model.cc
-index 0abbdf780b1..69bcf25c82e 100644
+index 0abbdf780..69bcf25c8 100644
 --- a/chromium_src/chrome/browser/ui/tabs/tab_strip_model.cc
 +++ b/chromium_src/chrome/browser/ui/tabs/tab_strip_model.cc
 @@ -13,6 +13,8 @@
@@ -8524,7 +8524,7 @@ index 0abbdf780b1..69bcf25c82e 100644
  #include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"
  #include "components/tabs/public/tab_strip_collection.h"
 diff --git a/chromium_src/chrome/browser/ui/views/page_action/page_action_view.cc b/chromium_src/chrome/browser/ui/views/page_action/page_action_view.cc
-index 8119b1561dc..a242d694686 100644
+index 8119b1561..a242d6946 100644
 --- a/chromium_src/chrome/browser/ui/views/page_action/page_action_view.cc
 +++ b/chromium_src/chrome/browser/ui/views/page_action/page_action_view.cc
 @@ -25,12 +25,17 @@ void MaybeOverrideBorder(const page_actions::PageActionModelInterface* source,
@@ -8547,7 +8547,7 @@ index 8119b1561dc..a242d694686 100644
  }
  
 diff --git a/chromium_src/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc b/chromium_src/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
-index a940bba0a96..1176a54d70a 100644
+index a940bba0a..1176a54d7 100644
 --- a/chromium_src/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
 +++ b/chromium_src/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
 @@ -7,11 +7,13 @@
@@ -8578,7 +8578,7 @@ index a940bba0a96..1176a54d70a 100644
  
      gfx::ScopedCanvas scoped_canvas(canvas);
 diff --git a/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc b/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc
-index 57f79468b0c..c00ac6f2f6f 100644
+index 57f79468b..c00ac6f2f 100644
 --- a/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc
 +++ b/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc
 @@ -6,10 +6,16 @@
@@ -8643,7 +8643,7 @@ index 57f79468b0c..c00ac6f2f6f 100644
 +  return true;
 +}
 diff --git a/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h b/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
-index 7d91480834c..2e869e5704e 100644
+index 7d9148083..2e869e570 100644
 --- a/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
 +++ b/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
 @@ -12,30 +12,31 @@ class BraveTabStrip;
@@ -8703,7 +8703,7 @@ index 7d91480834c..2e869e5704e 100644
  
  // Add non-const version of group_header_ideal_bounds()
 diff --git a/chromium_src/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc b/chromium_src/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc
-index e5f6b7b8f94..1c615038d04 100644
+index e5f6b7b8f..1c615038d 100644
 --- a/chromium_src/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc
 +++ b/chromium_src/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc
 @@ -5,8 +5,10 @@
@@ -8841,7 +8841,7 @@ index e5f6b7b8f94..1c615038d04 100644
      error->message = l10n_util::GetStringUTF8(message_id);
      error->rate_limited_info =
 diff --git a/chromium_src/chrome/browser/ui/webui/tab_search/tab_search_page_handler.h b/chromium_src/chrome/browser/ui/webui/tab_search/tab_search_page_handler.h
-index 62691af759e..c8fc06e1584 100644
+index 62691af75..c8fc06e15 100644
 --- a/chromium_src/chrome/browser/ui/webui/tab_search/tab_search_page_handler.h
 +++ b/chromium_src/chrome/browser/ui/webui/tab_search/tab_search_page_handler.h
 @@ -11,6 +11,7 @@
@@ -8866,7 +8866,7 @@ index 62691af759e..c8fc06e1584 100644
  
  #endif  // BRAVE_CHROMIUM_SRC_CHROME_BROWSER_UI_WEBUI_TAB_SEARCH_TAB_SEARCH_PAGE_HANDLER_H_
 diff --git a/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc b/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc
-index 48eff15b5d2..88dec5d2006 100644
+index 48eff15b5..88dec5d20 100644
 --- a/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc
 +++ b/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc
 @@ -100,7 +100,8 @@ NavigationEntryImpl::GetStoragePartitionKeyToRestore() {
@@ -8880,7 +8880,7 @@ index 48eff15b5d2..88dec5d2006 100644
                              storage_partition_config.partition_name());
      }
 diff --git a/chromium_src/content/browser/site_instance_impl.cc b/chromium_src/content/browser/site_instance_impl.cc
-index 60db50860e2..a86c691b5ae 100644
+index 60db50860..a86c691b5 100644
 --- a/chromium_src/content/browser/site_instance_impl.cc
 +++ b/chromium_src/content/browser/site_instance_impl.cc
 @@ -18,8 +18,17 @@ SiteInstance::CreateForURLWithOptionalFixedStoragePartition(
@@ -8904,7 +8904,7 @@ index 60db50860e2..a86c691b5ae 100644
      return CreateForURL(browser_context, url);
    }
 diff --git a/chromium_src/ui/views/controls/button/md_text_button.cc b/chromium_src/ui/views/controls/button/md_text_button.cc
-index 335ef520bf7..c5efe9ff18b 100644
+index 335ef520b..c5efe9ff1 100644
 --- a/chromium_src/ui/views/controls/button/md_text_button.cc
 +++ b/chromium_src/ui/views/controls/button/md_text_button.cc
 @@ -247,15 +247,24 @@ MdTextButton::ButtonColors MdTextButton::GetButtonColors() {
@@ -8935,7 +8935,7 @@ index 335ef520bf7..c5efe9ff18b 100644
    SkColor text_color =
        style->text_color.has_value()
 diff --git a/components/containers/core/browser/BUILD.gn b/components/containers/core/browser/BUILD.gn
-index 486e3321b98..8a10ed37550 100644
+index 486e3321b..8a10ed375 100644
 --- a/components/containers/core/browser/BUILD.gn
 +++ b/components/containers/core/browser/BUILD.gn
 @@ -47,6 +47,9 @@ static_library("browser") {
@@ -8983,7 +8983,7 @@ index 486e3321b98..8a10ed37550 100644
      "//components/sync_preferences:test_support",
      "//mojo/public/cpp/bindings",
 diff --git a/components/containers/core/browser/containers_service.cc b/components/containers/core/browser/containers_service.cc
-index 626d5ee8a7a..e628268fa80 100644
+index 626d5ee8a..e628268fa 100644
 --- a/components/containers/core/browser/containers_service.cc
 +++ b/components/containers/core/browser/containers_service.cc
 @@ -5,6 +5,7 @@
@@ -9066,7 +9066,7 @@ index 626d5ee8a7a..e628268fa80 100644
      }
  
 diff --git a/components/containers/core/browser/containers_service_unittest.cc b/components/containers/core/browser/containers_service_unittest.cc
-index 3b7445fd70a..8dc85e85218 100644
+index 3b7445fd7..8dc85e852 100644
 --- a/components/containers/core/browser/containers_service_unittest.cc
 +++ b/components/containers/core/browser/containers_service_unittest.cc
 @@ -19,6 +19,8 @@
@@ -9119,7 +9119,7 @@ index 3b7445fd70a..8dc85e85218 100644
 +
  }  // namespace containers
 diff --git a/components/containers/core/browser/containers_settings_handler.cc b/components/containers/core/browser/containers_settings_handler.cc
-index 6e1f6d746bb..6370b2792fe 100644
+index 6e1f6d746..6370b2792 100644
 --- a/components/containers/core/browser/containers_settings_handler.cc
 +++ b/components/containers/core/browser/containers_settings_handler.cc
 @@ -8,9 +8,12 @@
@@ -9438,7 +9438,7 @@ index 6e1f6d746bb..6370b2792fe 100644
 +
  }  // namespace containers
 diff --git a/components/containers/core/browser/containers_settings_handler.h b/components/containers/core/browser/containers_settings_handler.h
-index 701b10f3379..fb154c9c1f0 100644
+index 701b10f33..fb154c9c1 100644
 --- a/components/containers/core/browser/containers_settings_handler.h
 +++ b/components/containers/core/browser/containers_settings_handler.h
 @@ -10,12 +10,18 @@
@@ -9509,7 +9509,7 @@ index 701b10f3379..fb154c9c1f0 100644
    // Interface to communicate with the settings page in the renderer.
    mojo::Remote<mojom::ContainersSettingsUI> ui_;
 diff --git a/components/containers/core/browser/containers_settings_handler_unittest.cc b/components/containers/core/browser/containers_settings_handler_unittest.cc
-index 6a75628f924..5ffa8433c08 100644
+index 6a75628f9..5ffa8433c 100644
 --- a/components/containers/core/browser/containers_settings_handler_unittest.cc
 +++ b/components/containers/core/browser/containers_settings_handler_unittest.cc
 @@ -19,6 +19,8 @@
@@ -9548,7 +9548,7 @@ index 6a75628f924..5ffa8433c08 100644
  
  }  // namespace
 diff --git a/components/containers/core/browser/prefs_registration.cc b/components/containers/core/browser/prefs_registration.cc
-index 4be036a3448..2bbf38df6bf 100644
+index 4be036a34..2bbf38df6 100644
 --- a/components/containers/core/browser/prefs_registration.cc
 +++ b/components/containers/core/browser/prefs_registration.cc
 @@ -11,6 +11,7 @@
@@ -9569,7 +9569,7 @@ index 4be036a3448..2bbf38df6bf 100644
  }  // namespace containers
 diff --git a/components/containers/core/browser/workspace_settings_handler_unittest.cc b/components/containers/core/browser/workspace_settings_handler_unittest.cc
 new file mode 100644
-index 00000000000..b1cf3bd0020
+index 000000000..b1cf3bd00
 --- /dev/null
 +++ b/components/containers/core/browser/workspace_settings_handler_unittest.cc
 @@ -0,0 +1,263 @@
@@ -9837,7 +9837,7 @@ index 00000000000..b1cf3bd0020
 +}  // namespace
 +}  // namespace containers
 diff --git a/components/containers/core/mojom/containers.mojom b/components/containers/core/mojom/containers.mojom
-index 14557380f66..cac57d76bc7 100644
+index 14557380f..cac57d76b 100644
 --- a/components/containers/core/mojom/containers.mojom
 +++ b/components/containers/core/mojom/containers.mojom
 @@ -71,6 +71,28 @@ enum ContainerOperationError {
@@ -9893,7 +9893,7 @@ index 14557380f66..cac57d76bc7 100644
  };
 diff --git a/patches/chrome-browser-autocomplete-tab_matcher_desktop.cc.patch b/patches/chrome-browser-autocomplete-tab_matcher_desktop.cc.patch
 new file mode 100644
-index 00000000000..bfdf5fa17e3
+index 000000000..bfdf5fa17
 --- /dev/null
 +++ b/patches/chrome-browser-autocomplete-tab_matcher_desktop.cc.patch
 @@ -0,0 +1,13 @@
@@ -9911,7 +9911,7 @@ index 00000000000..bfdf5fa17e3
 +       if (web_contents != active_tab || !exclude_active_tab) {
 +         all_tabs.push_back(web_contents);
 diff --git a/patches/chrome-browser-ui-navigator-browser_navigator.cc.patch b/patches/chrome-browser-ui-navigator-browser_navigator.cc.patch
-index 0f5e7c60c3d..d0c32205832 100644
+index 0f5e7c60c..d0c322058 100644
 --- a/patches/chrome-browser-ui-navigator-browser_navigator.cc.patch
 +++ b/patches/chrome-browser-ui-navigator-browser_navigator.cc.patch
 @@ -2,15 +2,17 @@ diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/u
@@ -9954,7 +9954,7 @@ index 0f5e7c60c3d..d0c32205832 100644
           tab_to_insert->set_opener(
               tabs::TabInterface::MaybeGetFromContents(params->source_contents));
 diff --git a/patches/chrome-browser-ui-tabs-tab_strip_model.cc.patch b/patches/chrome-browser-ui-tabs-tab_strip_model.cc.patch
-index 882a38f0718..a6b5751f9ea 100644
+index 882a38f07..a6b5751f9 100644
 --- a/patches/chrome-browser-ui-tabs-tab_strip_model.cc.patch
 +++ b/patches/chrome-browser-ui-tabs-tab_strip_model.cc.patch
 @@ -1,9 +1,8 @@
@@ -10121,7 +10121,7 @@ index 882a38f0718..a6b5751f9ea 100644
 + std::vector<std::pair<int, int>> TabStripModel::CalculateIncrementalTabMoves(
 diff --git a/patches/chrome-browser-ui-webui-tab_search-tab_search_page_handler.cc.patch b/patches/chrome-browser-ui-webui-tab_search-tab_search_page_handler.cc.patch
 new file mode 100644
-index 00000000000..7d2994e5ac6
+index 000000000..7d2994e5a
 --- /dev/null
 +++ b/patches/chrome-browser-ui-webui-tab_search-tab_search_page_handler.cc.patch
 @@ -0,0 +1,31 @@
@@ -10158,7 +10158,7 @@ index 00000000000..7d2994e5ac6
 +   base::UmaHistogramBoolean("Tabs.TabSearch.Mojo.TabUpdated.IsOverlap",
 diff --git a/rewrite/chrome/browser/autocomplete/tab_matcher_desktop.cc.yaml b/rewrite/chrome/browser/autocomplete/tab_matcher_desktop.cc.yaml
 new file mode 100644
-index 00000000000..f0d551dd53a
+index 000000000..f0d551dd5
 --- /dev/null
 +++ b/rewrite/chrome/browser/autocomplete/tab_matcher_desktop.cc.yaml
 @@ -0,0 +1,14 @@
@@ -10177,7 +10177,7 @@ index 00000000000..f0d551dd53a
 +              }
 +              auto* web_contents = tab_strip_model->GetWebContentsAt(i);
 diff --git a/rewrite/chrome/browser/ui/navigator/browser_navigator.cc.yaml b/rewrite/chrome/browser/ui/navigator/browser_navigator.cc.yaml
-index 985ba237d9e..33793524003 100644
+index 985ba237d..337935240 100644
 --- a/rewrite/chrome/browser/ui/navigator/browser_navigator.cc.yaml
 +++ b/rewrite/chrome/browser/ui/navigator/browser_navigator.cc.yaml
 @@ -9,7 +9,9 @@ substitutions:
@@ -10192,7 +10192,7 @@ index 985ba237d9e..33793524003 100644
    - description: |
        Mark a tab opened from a empty new tab when the opener is set from sync.
 diff --git a/rewrite/chrome/browser/ui/tabs/tab_strip_model.cc.yaml b/rewrite/chrome/browser/ui/tabs/tab_strip_model.cc.yaml
-index 8d1c92eab93..d071809ef6c 100644
+index 8d1c92eab..d071809ef 100644
 --- a/rewrite/chrome/browser/ui/tabs/tab_strip_model.cc.yaml
 +++ b/rewrite/chrome/browser/ui/tabs/tab_strip_model.cc.yaml
 @@ -106,3 +106,70 @@ substitutions:
@@ -10268,7 +10268,7 @@ index 8d1c92eab93..d071809ef6c 100644
 +        return range;
 diff --git a/rewrite/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc.yaml b/rewrite/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc.yaml
 new file mode 100644
-index 00000000000..b11fb6f7bf2
+index 000000000..b11fb6f7b
 --- /dev/null
 +++ b/rewrite/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc.yaml
 @@ -0,0 +1,30 @@
@@ -10303,7 +10303,7 @@ index 00000000000..b11fb6f7bf2
 +          }
 +          page_->TabsRemoved(std::move(tabs_removed_info));
 diff --git a/test/BUILD.gn b/test/BUILD.gn
-index 68cb65cc813..b143be084b5 100644
+index 68cb65cc8..b143be084 100644
 --- a/test/BUILD.gn
 +++ b/test/BUILD.gn
 @@ -725,6 +725,7 @@ test("brave_unit_tests") {
@@ -10327,7 +10327,7 @@ index 68cb65cc813..b143be084b5 100644
  
    if (enable_traffic_control) {
 diff --git a/ui/webui/resources/BUILD.gn b/ui/webui/resources/BUILD.gn
-index da186305982..cbe1a88bdd6 100644
+index da1863059..cbe1a88bd 100644
 --- a/ui/webui/resources/BUILD.gn
 +++ b/ui/webui/resources/BUILD.gn
 @@ -340,6 +340,7 @@ leo_icons_sources = [

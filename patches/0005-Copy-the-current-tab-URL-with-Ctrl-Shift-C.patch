@@ -1,0 +1,316 @@
+From 029ee25b1104d405796ca3cdaf80d0e944cec622 Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Sun, 15 Nov 2026 20:04:04 +0100
+Subject: [PATCH 5/5] Copy the current tab URL with Ctrl+Shift+C
+
+---
+ browser/frankenbrowser/BUILD.gn               |  12 ++
+ .../keyboard_shortcuts_browsertest.cc         | 152 ++++++++++++++++++
+ .../frankenbrowser/workspace_browsertest.cc   |  32 ++++
+ .../chrome/browser/ui/accelerator_table.cc    |  23 +--
+ 4 files changed, 209 insertions(+), 10 deletions(-)
+ create mode 100644 browser/frankenbrowser/keyboard_shortcuts_browsertest.cc
+
+diff --git a/browser/frankenbrowser/BUILD.gn b/browser/frankenbrowser/BUILD.gn
+index b268afc73..3e37fc2df 100644
+--- a/browser/frankenbrowser/BUILD.gn
++++ b/browser/frankenbrowser/BUILD.gn
+@@ -60,6 +60,7 @@ source_set("browser_tests") {
+   deps = [
+     ":workspaces",
+     "//base/test:test_support",
++    "//brave/app:command_ids",
+     "//brave/browser:browser_process",
+     "//brave/components/brave_shields/core/common",
+     "//brave/components/debounce/core/common",
+@@ -87,7 +88,9 @@ source_set("browser_tests") {
+     "//chrome/browser/ui:browser_window_header",
+     "//chrome/browser/ui:test_support",
+     "//chrome/browser/ui:browser_commands",
++    "//chrome/browser/ui/color:mixers",
+     "//chrome/browser/ui/extensions:test_support",
++    "//chrome/browser/ui/tabs:tab_menu",
+     "//chrome/browser/ui/tabs:tab_strip",
+     "//chrome/browser/ui/views/frame",
+     "//chrome/browser/ui/views/frame:browser_view_header",
+@@ -111,6 +114,15 @@ source_set("browser_tests") {
+     "//ui/menus",
+     "//ui/views:test_support",
+   ]
++  if (is_win || is_linux) {
++    sources += [ "keyboard_shortcuts_browsertest.cc" ]
++    deps += [
++      "//chrome/browser/devtools",
++      "//chrome/browser/ui:accelerator_table",
++      "//ui/aura",
++      "//ui/events:test_support",
++    ]
++  }
+   if (enable_local_ai) {
+     deps += [
+       "//brave/browser/history_embeddings:open_tab_search",
+diff --git a/browser/frankenbrowser/keyboard_shortcuts_browsertest.cc b/browser/frankenbrowser/keyboard_shortcuts_browsertest.cc
+new file mode 100644
+index 000000000..3e5894a45
+--- /dev/null
++++ b/browser/frankenbrowser/keyboard_shortcuts_browsertest.cc
+@@ -0,0 +1,152 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include <optional>
++#include <string>
++
++#include "base/containers/flat_set.h"
++#include "base/strings/utf_string_conversions.h"
++#include "base/test/run_until.h"
++#include "base/test/test_future.h"
++#include "build/build_config.h"
++#include "chrome/app/chrome_command_ids.h"
++#include "chrome/browser/devtools/devtools_window.h"
++#include "chrome/browser/ui/accelerator_table.h"
++#include "chrome/browser/ui/browser_commands.h"
++#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/tabs/tab_strip_model.h"
++#include "chrome/browser/ui/views/frame/browser_view.h"
++#include "chrome/common/chrome_isolated_world_ids.h"
++#include "chrome/test/base/in_process_browser_test.h"
++#include "chrome/test/base/ui_test_utils.h"
++#include "content/public/browser/web_contents.h"
++#include "content/public/test/browser_test.h"
++#include "content/public/test/browser_test_utils.h"
++#include "net/test/embedded_test_server/embedded_test_server.h"
++#include "ui/aura/window.h"
++#include "ui/base/accelerators/accelerator.h"
++#include "ui/base/base_window.h"
++#include "ui/base/clipboard/clipboard.h"
++#include "ui/events/test/event_generator.h"
++#include "ui/views/focus/focus_manager.h"
++
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++namespace {
++
++class KeyboardShortcutsBrowserTest : public InProcessBrowserTest {
++ public:
++  void SetUpOnMainThread() override {
++    InProcessBrowserTest::SetUpOnMainThread();
++    ASSERT_TRUE(embedded_test_server()->Start());
++  }
++
++  void PressCopyKey(BrowserWindowInterface* browser, bool shift) {
++    auto* clipboard = ui::Clipboard::GetForCurrentThread();
++    const auto before =
++        clipboard->GetSequenceNumber(ui::ClipboardBuffer::kCopyPaste);
++    auto* window = browser->GetWindow()->GetNativeWindow();
++    ASSERT_TRUE(window);
++    ui::test::EventGenerator events(window->GetRootWindow(), window);
++    events.PressAndReleaseKey(
++        ui::VKEY_C, ui::EF_CONTROL_DOWN | (shift ? ui::EF_SHIFT_DOWN : 0));
++    ASSERT_TRUE(base::test::RunUntil([&] {
++      return clipboard->GetSequenceNumber(ui::ClipboardBuffer::kCopyPaste) !=
++             before;
++    }));
++  }
++
++  void ExpectCopyURL(BrowserWindowInterface* browser, const GURL& url) {
++    content::BrowserTestClipboardScope clipboard_scope;
++    clipboard_scope.SetText("previous clipboard contents");
++    auto* focus =
++        BrowserView::GetBrowserViewForBrowser(browser)->GetFocusManager();
++    auto* focused_view = focus->GetFocusedView();
++    ASSERT_NO_FATAL_FAILURE(PressCopyKey(browser, /*shift=*/true));
++    base::test::TestFuture<std::u16string> copied;
++    ui::Clipboard::GetForCurrentThread()->ReadText(
++        ui::ClipboardBuffer::kCopyPaste, std::nullopt, copied.GetCallback());
++    EXPECT_EQ(copied.Get(), base::UTF8ToUTF16(url.spec()));
++    EXPECT_EQ(focus->GetFocusedView(), focused_view);
++    EXPECT_FALSE(DevToolsWindow::GetInstanceForInspectedWebContents(
++        browser->GetTabStripModel()->GetActiveWebContents()));
++  }
++};
++
++IN_PROC_BROWSER_TEST_F(KeyboardShortcutsBrowserTest, CopyURLMappingIsUnique) {
++  base::flat_set<ui::Accelerator> accelerators;
++  int copy_bindings = 0;
++  bool devtools_f12 = false;
++  bool devtools_ctrl_shift_i = false;
++  for (const auto& mapping : GetAcceleratorList()) {
++    EXPECT_TRUE(
++        accelerators.emplace(mapping.keycode, mapping.modifiers).second);
++    if (mapping.keycode == ui::VKEY_C &&
++        mapping.modifiers == (ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN)) {
++      EXPECT_EQ(mapping.command_id, IDC_COPY_URL);
++      ++copy_bindings;
++    }
++    devtools_f12 |= mapping.keycode == ui::VKEY_F12 &&
++                    mapping.modifiers == ui::EF_NONE &&
++                    mapping.command_id == IDC_DEV_TOOLS_TOGGLE;
++    devtools_ctrl_shift_i |=
++        mapping.keycode == ui::VKEY_I &&
++        mapping.modifiers == (ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN) &&
++        mapping.command_id == IDC_DEV_TOOLS;
++  }
++  EXPECT_EQ(copy_bindings, 1);
++  EXPECT_TRUE(devtools_f12);
++  EXPECT_TRUE(devtools_ctrl_shift_i);
++}
++
++IN_PROC_BROWSER_TEST_F(KeyboardShortcutsBrowserTest,
++                       CopyURLPreservesPageAndAddressBarFocus) {
++  const GURL url = embedded_test_server()->GetURL(
++      "/empty.html?keep=this&encoded=a%20b#section");
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), url));
++  auto* contents = browser()->tab_strip_model()->GetActiveWebContents();
++  contents->Focus();
++  ASSERT_NO_FATAL_FAILURE(ExpectCopyURL(browser(), url));
++
++  ASSERT_TRUE(content::ExecJs(contents, R"(
++    const input = document.createElement('input');
++    input.id = 'copy-test';
++    input.value = 'selected page text';
++    document.body.append(input);
++    input.focus();
++    input.select();
++  )",
++                              content::EXECUTE_SCRIPT_DEFAULT_OPTIONS,
++                              ISOLATED_WORLD_ID_BRAVE_INTERNAL));
++  ASSERT_NO_FATAL_FAILURE(ExpectCopyURL(browser(), url));
++  EXPECT_EQ(content::EvalJs(contents, "document.activeElement.id",
++                            content::EXECUTE_SCRIPT_DEFAULT_OPTIONS,
++                            ISOLATED_WORLD_ID_BRAVE_INTERNAL),
++            "copy-test");
++
++  // Ordinary copy still copies the text selected in the page.
++  {
++    content::BrowserTestClipboardScope clipboard_scope;
++    ASSERT_NO_FATAL_FAILURE(PressCopyKey(browser(), /*shift=*/false));
++    base::test::TestFuture<std::u16string> copied;
++    ui::Clipboard::GetForCurrentThread()->ReadText(
++        ui::ClipboardBuffer::kCopyPaste, std::nullopt, copied.GetCallback());
++    EXPECT_EQ(copied.Get(), u"selected page text");
++  }
++
++  chrome::FocusLocationBar(browser());
++  ASSERT_NO_FATAL_FAILURE(ExpectCopyURL(browser(), url));
++}
++
++IN_PROC_BROWSER_TEST_F(KeyboardShortcutsBrowserTest, CopyURLInPrivateWindow) {
++  auto* incognito = CreateIncognitoBrowser();
++  const GURL url =
++      embedded_test_server()->GetURL("/empty.html?private=true#section");
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(incognito, url));
++  incognito->GetTabStripModel()->GetActiveWebContents()->Focus();
++  ASSERT_NO_FATAL_FAILURE(ExpectCopyURL(incognito, url));
++}
++
++}  // namespace
++#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+index c716b286d..cb1320571 100644
+--- a/browser/frankenbrowser/workspace_browsertest.cc
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -12,6 +12,7 @@
+ #include "base/command_line.h"
+ #include "base/files/file_path.h"
+ #include "base/scoped_environment_variable_override.h"
++#include "base/strings/utf_string_conversions.h"
+ #include "base/test/run_until.h"
+ #include "base/test/scoped_feature_list.h"
+ #include "base/test/test_future.h"
+@@ -90,6 +91,7 @@
+ #include "net/test/embedded_test_server/embedded_test_server.h"
+ #include "services/network/public/mojom/cookie_manager.mojom.h"
+ #include "ui/base/accelerators/accelerator.h"
++#include "ui/base/clipboard/clipboard.h"
+ #include "ui/base/dragdrop/drag_drop_types.h"
+ #include "ui/base/dragdrop/drop_target_event.h"
+ #include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
+@@ -257,6 +259,36 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+   EXPECT_TRUE(actions->HidePopup());
+ }
+ 
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, CopyURLAfterSwitchingWorkspaces) {
++  const auto home = service()->model().active()->id;
++  const GURL home_url = embedded_test_server()->GetURL("/empty.html?home#one");
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), home_url));
++  const auto work = service()->Create("Work");
++  ASSERT_TRUE(work);
++  ASSERT_TRUE(service()->Activate(*work));
++  const GURL work_url = embedded_test_server()->GetURL("/empty.html?work#two");
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), work_url));
++  content::BrowserTestClipboardScope clipboard_scope;
++  auto* focus =
++      BrowserView::GetBrowserViewForBrowser(browser())->GetFocusManager();
++  auto expect_url = [&](const GURL& url) {
++    clipboard_scope.SetText("previous clipboard contents");
++    ASSERT_TRUE(focus->ProcessAccelerator(
++        ui::Accelerator(ui::VKEY_C, ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN)));
++    base::test::TestFuture<std::u16string> copied;
++    ui::Clipboard::GetForCurrentThread()->ReadText(
++        ui::ClipboardBuffer::kCopyPaste, std::nullopt, copied.GetCallback());
++    EXPECT_EQ(copied.Get(), base::UTF8ToUTF16(url.spec()));
++  };
++  ASSERT_NO_FATAL_FAILURE(expect_url(work_url));
++  ASSERT_TRUE(service()->Activate(home));
++  ASSERT_NO_FATAL_FAILURE(expect_url(home_url));
++  ASSERT_TRUE(service()->Activate(*work));
++  ASSERT_NO_FATAL_FAILURE(expect_url(work_url));
++}
++#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++
+ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+                        NumberedAcceleratorsFollowWorkspaceOrder) {
+   const auto home = service()->model().active()->id;
+diff --git a/chromium_src/chrome/browser/ui/accelerator_table.cc b/chromium_src/chrome/browser/ui/accelerator_table.cc
+index 60e132402..344c18898 100644
+--- a/chromium_src/chrome/browser/ui/accelerator_table.cc
++++ b/chromium_src/chrome/browser/ui/accelerator_table.cc
+@@ -14,6 +14,10 @@
+ namespace {
+ 
+ constexpr AcceleratorMapping kBraveAcceleratorMap[] = {
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++    // Match Zen's copy-current-URL shortcut.
++    {ui::VKEY_C, ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN, IDC_COPY_URL},
++#endif
+     // Ctr+Shift+S (Cmd+Shift+S on Mac)
+     {ui::VKEY_S, ui::EF_PLATFORM_ACCELERATOR | ui::EF_SHIFT_DOWN,
+      IDC_SHARING_HUB_SCREENSHOT},
+@@ -40,22 +44,21 @@ constexpr AcceleratorMapping kBraveAcceleratorMap[] = {
+ 
+ }  // namespace
+ 
+-// Our own version of GetAcceleratorList(). This removes the upstream
+-// accelerator for new split tab on Windows and Linux, as it conflicts with our
+-// existing Tor shortcut (see `kBraveAcceleratorMap`) and adds our own
+-// accelerators.
++// Replace conflicting upstream shortcuts and add Brave accelerators.
+ std::vector<AcceleratorMapping> GetAcceleratorList() {
+   std::vector<AcceleratorMapping> accelerator_list(
+       GetAcceleratorList_ChromiumImpl());
+ 
+-  // Remove the upstream accelerator for new split tab on Windows and Linux, as
+-  // it conflicts with our existing Tor shortcut (see `kBraveAcceleratorMap`
+-  // above)
++  // Ctrl+Shift+C copies the URL; DevTools keeps F12 and Ctrl+Shift+I.
++  // Alt+Shift+N is already used by the Tor shortcut above.
+ #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
+   std::erase_if(accelerator_list, [](const AcceleratorMapping& m) {
+-    return m.keycode == ui::VKEY_N &&
+-           m.modifiers == (ui::EF_SHIFT_DOWN | ui::EF_ALT_DOWN) &&
+-           m.command_id == IDC_NEW_SPLIT_TAB;
++    return (m.keycode == ui::VKEY_C &&
++            m.modifiers == (ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN) &&
++            m.command_id == IDC_DEV_TOOLS_INSPECT) ||
++           (m.keycode == ui::VKEY_N &&
++            m.modifiers == (ui::EF_SHIFT_DOWN | ui::EF_ALT_DOWN) &&
++            m.command_id == IDC_NEW_SPLIT_TAB);
+   });
+ #endif
+ 
+-- 
+2.56.0
+
