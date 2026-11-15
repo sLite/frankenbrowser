@@ -1,0 +1,222 @@
+From 7c8d5817f7abca566da26e6afef7fa19b59b1dab Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Sun, 15 Nov 2026 23:02:33 +0100
+Subject: [PATCH 6/6] Use Frankenbrowser desktop IDs for default browser
+ integration
+
+---
+ browser/frankenbrowser/BUILD.gn               |   4 +
+ .../default_browser_browsertest.cc            | 129 ++++++++++++++++++
+ .../chrome/browser/shell_integration_linux.cc |   6 +-
+ .../chrome/common/channel_info_posix.cc       |  20 +++
+ 4 files changed, 158 insertions(+), 1 deletion(-)
+ create mode 100644 browser/frankenbrowser/default_browser_browsertest.cc
+
+diff --git a/browser/frankenbrowser/BUILD.gn b/browser/frankenbrowser/BUILD.gn
+index 3e37fc2df..b9d5582f2 100644
+--- a/browser/frankenbrowser/BUILD.gn
++++ b/browser/frankenbrowser/BUILD.gn
+@@ -114,6 +114,10 @@ source_set("browser_tests") {
+     "//ui/menus",
+     "//ui/views:test_support",
+   ]
++  if (is_linux) {
++    sources += [ "default_browser_browsertest.cc" ]
++    deps += [ "//chrome/browser:shell_integration" ]
++  }
+   if (is_win || is_linux) {
+     sources += [ "keyboard_shortcuts_browsertest.cc" ]
+     deps += [
+diff --git a/browser/frankenbrowser/default_browser_browsertest.cc b/browser/frankenbrowser/default_browser_browsertest.cc
+new file mode 100644
+index 000000000..9bb827c35
+--- /dev/null
++++ b/browser/frankenbrowser/default_browser_browsertest.cc
+@@ -0,0 +1,129 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include <optional>
++#include <string>
++
++#include "base/environment.h"
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "base/scoped_environment_variable_override.h"
++#include "base/threading/thread_restrictions.h"
++#include "brave/components/brave_origin/buildflags/buildflags.h"
++#include "chrome/browser/shell_integration.h"
++#include "chrome/common/channel_info.h"
++#include "chrome/test/base/in_process_browser_test.h"
++#include "content/public/test/browser_test.h"
++
++#if !BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
++namespace {
++
++class DefaultBrowserBrowserTest : public InProcessBrowserTest {
++ public:
++  void SetUpOnMainThread() override {
++    InProcessBrowserTest::SetUpOnMainThread();
++    base::ScopedAllowBlockingForTesting allow_blocking;
++    ASSERT_TRUE(directory_.CreateUniqueTempDir());
++    const auto script = directory_.GetPath().Append("xdg-settings");
++    // Exercise the real shell integration without changing desktop defaults.
++    ASSERT_TRUE(base::WriteFile(script, R"(#!/bin/sh
++state="${0%/*}/default"
++case "$1" in
++  get) IFS= read -r current < "$state"; printf '%s\n' "$current" ;;
++  check) IFS= read -r current < "$state"
++         if [ "$current" = "$3" ]; then echo yes; else echo no; fi ;;
++  set) printf '%s\n' "$3" > "$state" ;;
++  *) exit 1 ;;
++esac
++)"));
++    ASSERT_TRUE(base::SetPosixFilePermissions(script, 0700));
++    path_.emplace("PATH", directory_.GetPath().value());
++  }
++
++  void SetDefault(const std::string& desktop) {
++    ASSERT_TRUE(base::WriteFile(directory_.GetPath().Append("default"),
++                                desktop + "\n"));
++  }
++
++  std::string ReadDefault() {
++    std::string desktop;
++    EXPECT_TRUE(base::ReadFileToString(directory_.GetPath().Append("default"),
++                                       &desktop));
++    return desktop;
++  }
++
++ private:
++  base::ScopedTempDir directory_;
++  std::optional<base::ScopedEnvironmentVariableOverride> path_;
++  base::ScopedEnvironmentVariableOverride desktop_{"CHROME_DESKTOP"};
++  base::ScopedEnvironmentVariableOverride channel_{"CHROME_VERSION_EXTRA"};
++};
++
++IN_PROC_BROWSER_TEST_F(DefaultBrowserBrowserTest, ReadsAndSetsFrankenbrowser) {
++  base::ScopedAllowBlockingForTesting allow_blocking;
++  SetDefault("brave-browser.desktop");
++  EXPECT_EQ(shell_integration::NOT_DEFAULT,
++            shell_integration::GetDefaultBrowser());
++  EXPECT_TRUE(shell_integration::SetAsDefaultBrowser());
++  EXPECT_EQ("frankenbrowser.desktop\n", ReadDefault());
++  EXPECT_EQ(shell_integration::IS_DEFAULT,
++            shell_integration::GetDefaultBrowser());
++}
++
++IN_PROC_BROWSER_TEST_F(DefaultBrowserBrowserTest,
++                       RecognizesOnlyItsOwnChannels) {
++  base::ScopedAllowBlockingForTesting allow_blocking;
++  for (const char* desktop : {"brave-browser-beta.desktop", "brave.desktop",
++                              "other-frankenbrowser.desktop"}) {
++    SetDefault(desktop);
++    EXPECT_EQ(shell_integration::NOT_DEFAULT,
++              shell_integration::GetDefaultBrowser())
++        << desktop;
++  }
++  SetDefault("frankenbrowser-beta.desktop");
++  EXPECT_EQ(shell_integration::OTHER_MODE_IS_DEFAULT,
++            shell_integration::GetDefaultBrowser());
++}
++
++IN_PROC_BROWSER_TEST_F(DefaultBrowserBrowserTest,
++                       PackagedChannelsUseTheirOwnId) {
++  base::ScopedAllowBlockingForTesting allow_blocking;
++  for (const char* channel : {"stable", "beta", "dev", "nightly"}) {
++    base::ScopedEnvironmentVariableOverride selected("CHROME_VERSION_EXTRA",
++                                                     channel);
++    const std::string expected =
++        std::string("frankenbrowser") +
++        (std::string(channel) == "stable" ? "" : std::string("-") + channel) +
++        ".desktop";
++    SetDefault("brave-browser.desktop");
++    EXPECT_TRUE(shell_integration::SetAsDefaultBrowser()) << channel;
++    EXPECT_EQ(expected + "\n", ReadDefault());
++    EXPECT_EQ(shell_integration::IS_DEFAULT,
++              shell_integration::GetDefaultBrowser())
++        << channel;
++  }
++}
++
++IN_PROC_BROWSER_TEST_F(DefaultBrowserBrowserTest, IgnoresInheritedBraveSnapId) {
++  base::ScopedEnvironmentVariableOverride snap("BRAVE_SNAP", "1");
++  auto env = base::Environment::Create();
++  EXPECT_EQ("frankenbrowser.desktop", chrome::GetDesktopName(env.get()));
++}
++
++#if !defined(OFFICIAL_BUILD)
++IN_PROC_BROWSER_TEST_F(DefaultBrowserBrowserTest, DevelopmentDesktopOverride) {
++  base::ScopedAllowBlockingForTesting allow_blocking;
++  base::ScopedEnvironmentVariableOverride desktop(
++      "CHROME_DESKTOP", "frankenbrowser-local.desktop");
++  SetDefault("brave-browser.desktop");
++  EXPECT_TRUE(shell_integration::SetAsDefaultBrowser());
++  EXPECT_EQ("frankenbrowser-local.desktop\n", ReadDefault());
++  EXPECT_EQ(shell_integration::IS_DEFAULT,
++            shell_integration::GetDefaultBrowser());
++}
++#endif
++
++}  // namespace
++#endif  // !BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
+diff --git a/chromium_src/chrome/browser/shell_integration_linux.cc b/chromium_src/chrome/browser/shell_integration_linux.cc
+index a10bb065c..58fb3477d 100644
+--- a/chromium_src/chrome/browser/shell_integration_linux.cc
++++ b/chromium_src/chrome/browser/shell_integration_linux.cc
+@@ -29,7 +29,11 @@ bool IsAnyBraveBrowserDefaultBrowser() {
+ #if BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
+   return browser.find("brave-origin") != std::string::npos;
+ #else
+-  return browser.find("brave-browser") != std::string::npos;
++  base::TrimWhitespaceASCII(browser, base::TRIM_ALL, &browser);
++  return browser == "frankenbrowser.desktop" ||
++         browser == "frankenbrowser-beta.desktop" ||
++         browser == "frankenbrowser-dev.desktop" ||
++         browser == "frankenbrowser-nightly.desktop";
+ #endif
+ }
+ 
+diff --git a/chromium_src/chrome/common/channel_info_posix.cc b/chromium_src/chrome/common/channel_info_posix.cc
+index b7d0f446c..4897eff3f 100644
+--- a/chromium_src/chrome/common/channel_info_posix.cc
++++ b/chromium_src/chrome/common/channel_info_posix.cc
+@@ -55,6 +55,25 @@ std::string GetChannelSuffixForExtraFlagsEnvVarName() {
+ 
+ #if BUILDFLAG(IS_LINUX)
+ std::string GetDesktopName(base::Environment* env) {
++#if !BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
++#if !defined(OFFICIAL_BUILD)
++  if (auto name = env->GetVar("CHROME_DESKTOP"); name && !name->empty()) {
++    return *name;
++  }
++#endif
++  // The package launcher selects a channel even in non-official builds.
++  const auto channel = env->GetVar("CHROME_VERSION_EXTRA");
++  if (channel == "beta") {
++    return "frankenbrowser-beta.desktop";
++  }
++  if (channel == "dev" || channel == "unstable") {
++    return "frankenbrowser-dev.desktop";
++  }
++  if (channel == "nightly") {
++    return "frankenbrowser-nightly.desktop";
++  }
++  return "frankenbrowser.desktop";
++#else
+   if (auto brave_snap = env->GetVar("BRAVE_SNAP");
+       brave_snap && *brave_snap == "1") {
+     return "brave.desktop";
+@@ -94,6 +113,7 @@ std::string GetDesktopName(base::Environment* env) {
+   }
+   return "brave-browser.desktop";
+ #endif
++#endif  // BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
+ }
+ #endif  // BUILDFLAG(IS_LINUX)
+ 
+-- 
+2.56.0
+

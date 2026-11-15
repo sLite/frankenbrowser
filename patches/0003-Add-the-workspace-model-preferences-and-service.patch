@@ -1,7 +1,7 @@
 From f34cbee337b2bf5bdc17448066101fa45a911151 Mon Sep 17 00:00:00 2001
 From: Armin Walland <armin@wal.land>
 Date: Sun, 15 Nov 2026 12:05:06 +0100
-Subject: [PATCH 3/5] Add the workspace model, preferences and service
+Subject: [PATCH 3/6] Add the workspace model, preferences and service
 
 Workspaces own a container, a display name, icon, optional color and
 workspace-local Essentials. The model validates snapshots atomically and

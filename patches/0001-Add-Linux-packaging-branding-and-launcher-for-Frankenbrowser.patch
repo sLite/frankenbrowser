@@ -1,7 +1,7 @@
 From 6867aa75bd7245662ed5f1a885ec4e635b3a4eae Mon Sep 17 00:00:00 2001
 From: Armin Walland <armin@wal.land>
 Date: Sun, 15 Nov 2026 12:05:05 +0100
-Subject: [PATCH 1/5] Add Linux packaging, branding and launcher for
+Subject: [PATCH 1/6] Add Linux packaging, branding and launcher for
  Frankenbrowser
 
 Name the executable and package frankenbrowser, give RPMs their own

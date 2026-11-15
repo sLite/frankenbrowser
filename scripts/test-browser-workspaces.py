@@ -38,7 +38,8 @@ def main():
         if target == 'workspace_browser_tests':
             command = ['xvfb-run', '-a', *command,
                        '--gtest_filter=WorkspaceBrowserTest.*:'
-                       'KeylessServicesBrowserTest.*:KeyboardShortcutsBrowserTest.*',
+                       'KeylessServicesBrowserTest.*:KeyboardShortcutsBrowserTest.*:'
+                       'DefaultBrowserBrowserTest.*',
                        '--test-launcher-batch-limit=1', '--ozone-platform=x11']
         commands.append(shlex.join(command))
     private_files = []

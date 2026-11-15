@@ -1,7 +1,7 @@
 From 029ee25b1104d405796ca3cdaf80d0e944cec622 Mon Sep 17 00:00:00 2001
 From: Armin Walland <armin@wal.land>
 Date: Sun, 15 Nov 2026 20:04:04 +0100
-Subject: [PATCH 5/5] Copy the current tab URL with Ctrl+Shift+C
+Subject: [PATCH 5/6] Copy the current tab URL with Ctrl+Shift+C
 
 ---
  browser/frankenbrowser/BUILD.gn               |  12 ++

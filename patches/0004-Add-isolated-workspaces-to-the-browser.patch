@@ -1,7 +1,7 @@
 From a415e465d08e25d34791332f58163be34f10695a Mon Sep 17 00:00:00 2001
 From: Armin Walland <armin@wal.land>
 Date: Sun, 15 Nov 2026 12:05:10 +0100
-Subject: [PATCH 4/5] Add isolated workspaces to the browser
+Subject: [PATCH 4/6] Add isolated workspaces to the browser
 
 Each workspace maps to its own container storage partition. Navigations,
 new tabs, popups and restores inherit the active workspace; tab strips,
