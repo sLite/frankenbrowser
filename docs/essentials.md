@@ -17,7 +17,7 @@ Right-click a tile for these actions:
 | Action | Result |
 | --- | --- |
 | Edit Essential | Change the tile name and pinned address. The live page stays where it is. |
-| Reset to pinned address | Open/select the page and navigate to the saved address. |
+| Reset to pinned address | Open/select the page and load the saved address fresh, even when the page already shows it. |
 | Use current page as pinned address | Save the live page's current HTTP(S) address as the tile's address. |
 | Unload page | Close the live page and retain the tile. The site's unsaved-changes prompt still applies. |
 | Move earlier / Move later | Reorder the saved tiles. Dragging within the shelf also reorders them. |
@@ -67,8 +67,9 @@ resetting it to the tile's pinned address.
 ## Pinned tabs
 
 Ordinary pinned tabs remember the address they had when pinned. Their tab
-context menu offers **Reset to pinned address** and **Use current page as pinned
-address**; Essentials show the same entries. The address survives restarts and
+context menu offers **Reset to pinned address**, which is always available and
+reloads the saved address fresh, and **Use current page as pinned address**;
+Essentials show the same entries. The address survives restarts and
 is forgotten when the tab is unpinned. It stays saved across repeated restarts,
 even after the restored tab navigates elsewhere. **Unload page** frees a pinned
 tab's page while keeping the tab in place; selecting it again reloads that page. Tabs that were already pinned before this
