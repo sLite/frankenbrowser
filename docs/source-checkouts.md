@@ -69,6 +69,14 @@ server rejects builds without Brave's private service key. Component
 builds are for development; benchmark a comparable optimized configuration before
 making any performance claim against Zen.
 
+Production RPM builds default to `Release`, with browser PGO, V8 builtins PGO
+and ThinLTO enabled. Use
+`python3 build/linux/build-rpm.py --jobs 24 --rpm-release <release>` for that pipeline; see [RPM publishing](rpm-publishing.md) for validation and
+memory requirements. Direct `build-browser.py --configuration Release` builds
+use `out/frankenbrowser-release` by default. Profiles come from the locked source
+revisions and are cached without deleting older downloads. A new optimization
+configuration needs a broad rebuild; subsequent builds can reuse its outputs.
+
 Do not run two builds against the same output directory concurrently. Retain
 completed downloads and build outputs when resuming a failed or interrupted build.
 No cache deletion is required by these helpers.
@@ -152,6 +160,12 @@ button for workspace management. Creating a workspace offers an icon picker;
 to change an existing name or icon, open its three-dot menu → **Edit workspace**.
 The selected icon is saved across restarts. Names remain visible in the management
 popup, and changing an icon preserves the workspace's tabs, container and logins.
+
+Press **Ctrl+Shift+C** to copy the current tab's full URL, including query
+parameters and fragment, without moving focus. This matches Zen's shortcut and
+replaces the DevTools element-inspector binding on Linux and Windows. Use **F12**
+or **Ctrl+Shift+I** to open DevTools, then select its element picker if needed.
+The shortcut also works in private windows and after switching workspaces.
 
 Press Ctrl+1 through Ctrl+9 to select the first through ninth ready workspace.
 These shortcuts replace numbered tab selection while isolated workspaces are

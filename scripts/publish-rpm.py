@@ -193,6 +193,13 @@ def validate_receipt(receipt_path, source_lock, rpm, digest):
     build = receipt.get('build', {})
     if build.get('component') is not False or build.get('configuration') not in ('Release', 'Static'):
         raise PublishError('Publication requires a validated non-component Release or Static build.')
+    if build.get('configuration') == 'Release':
+        optimizations = build.get('optimizations', {})
+        if (optimizations.get('is_official_build') is not True or
+                optimizations.get('use_thin_lto') is not True or
+                optimizations.get('chrome_pgo_phase') != 2 or
+                optimizations.get('v8_enable_builtins_optimization') is not True):
+            raise PublishError('Release publication requires verified official, ThinLTO, browser and V8 PGO settings.')
 
 
 def remote_matches(client, path, digest, max_size):
@@ -254,11 +261,20 @@ def main():
     try:
         if args.receipt_template:
             lock = json.loads(args.source_lock.read_text())
-            print(json.dumps({'schema_version': 1, 'rpm': rpm_metadata(args.rpm),
+            metadata = rpm_metadata(args.rpm)
+            source = {'implementation': lock['implementation']['revision'],
+                      'chromium': lock['engine_dependencies']['chromium']['revision']}
+            build = {'configuration': 'Static', 'component': False}
+            configuration = args.rpm.parent / 'build-configuration.json'
+            if configuration.is_file():
+                build = json.loads(configuration.read_text())
+                if (build.get('source') != source or
+                        str(build.get('rpm_release')) != metadata['release']):
+                    raise PublishError('Build configuration record does not match this RPM source/release.')
+            print(json.dumps({'schema_version': 1, 'rpm': metadata,
                               'rpm_sha256': sha256_file(args.rpm),
-                              'source': {'implementation': lock['implementation']['revision'],
-                                         'chromium': lock['engine_dependencies']['chromium']['revision']},
-                              'build': {'configuration': 'Static', 'component': False},
+                              'source': source,
+                              'build': build,
                               'checks': {name: False for name in REQUIRED_CHECKS}}, indent=2))
             return 0
         settings = Settings.load(args.credentials)

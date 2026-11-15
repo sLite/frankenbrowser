@@ -268,7 +268,9 @@ into `zen/`. Firefox and a Zen build are unnecessary for the Brave-based browser
 
 For a local RPM, follow `docs/rpm-publishing.md` and use
 `python3 build/linux/build-rpm.py --jobs 6` after the component build completes.
-It makes a separate non-component build and validates the focused suites.
+It makes a separate production Release build with PGO and ThinLTO and validates
+the focused suites. Pinned browser and V8 profiles are downloaded automatically;
+older downloaded profiles and existing build outputs are retained.
 Registry publishing, weekly upgrade automation and the original maintainer's
 `publish.env` are unnecessary for building or using the browser. Any absolute
 maintainer paths in those operational documents refer to that installation;

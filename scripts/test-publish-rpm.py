@@ -156,6 +156,55 @@ class PublicationTest(unittest.TestCase):
         with self.assertRaisesRegex(publisher.PublishError, 'exact RPM'):
             publisher.validate_receipt(evidence, lock, self.metadata, 'c' * 64)
 
+    def production_receipt(self):
+        source = {'implementation': 'a' * 40, 'chromium': 'b' * 40}
+        lock = self.root / 'sources.lock.json'
+        lock.write_text(json.dumps({'brave_version': '1.2.3',
+                                   'implementation': {'revision': source['implementation']},
+                                   'engine_dependencies': {'chromium': {'revision': source['chromium']}}}))
+        build = {'configuration': 'Release', 'component': False, 'source': source,
+                 'rpm_release': 1, 'optimizations': {
+                     'is_official_build': True, 'use_thin_lto': True,
+                     'chrome_pgo_phase': 2, 'v8_enable_builtins_optimization': True}}
+        receipt = {'schema_version': 1, 'rpm_sha256': publisher.sha256_file(self.rpm),
+                   'rpm': self.metadata, 'source': source, 'build': build,
+                   'checks': {name: True for name in publisher.REQUIRED_CHECKS}}
+        return lock, receipt
+
+    def test_release_publication_requires_pgo_and_thinlto_evidence(self):
+        lock, receipt = self.production_receipt()
+        evidence = self.root / 'validation.json'
+        evidence.write_text(json.dumps(receipt))
+        publisher.validate_receipt(evidence, lock, self.metadata, publisher.sha256_file(self.rpm))
+        receipt['build']['optimizations']['chrome_pgo_phase'] = 0
+        evidence.write_text(json.dumps(receipt))
+        with self.assertRaisesRegex(publisher.PublishError, 'PGO settings'):
+            publisher.validate_receipt(evidence, lock, self.metadata, publisher.sha256_file(self.rpm))
+
+    def test_template_uses_recorded_release_build_configuration(self):
+        lock, receipt = self.production_receipt()
+        (self.rpm.parent / 'build-configuration.json').write_text(json.dumps(receipt['build']))
+        with mock.patch.object(sys, 'argv', ['publish-rpm.py', str(self.rpm),
+                                            '--source-lock', str(lock), '--receipt-template']), \
+                mock.patch.object(publisher, 'rpm_metadata', return_value=self.metadata), \
+                mock.patch('sys.stdout', new_callable=io.StringIO) as stdout:
+            self.assertEqual(publisher.main(), 0)
+        template = json.loads(stdout.getvalue())
+        self.assertEqual(template['build'], receipt['build'])
+        self.assertFalse(any(template['checks'].values()))
+        self.assertEqual(self.server.requests, [])
+
+    def test_template_rejects_configuration_from_another_rpm_release(self):
+        lock, receipt = self.production_receipt()
+        receipt['build']['rpm_release'] = 2
+        (self.rpm.parent / 'build-configuration.json').write_text(json.dumps(receipt['build']))
+        with mock.patch.object(sys, 'argv', ['publish-rpm.py', str(self.rpm),
+                                            '--source-lock', str(lock), '--receipt-template']), \
+                mock.patch.object(publisher, 'rpm_metadata', return_value=self.metadata), \
+                mock.patch('sys.stderr', new_callable=io.StringIO):
+            self.assertEqual(publisher.main(), 1)
+        self.assertEqual(self.server.requests, [])
+
     def test_secrets_are_parsed_as_data_and_never_logged_on_error(self):
         credentials = self.root / 'publish.env'
         credentials.write_text('GITEA_BASE_URL="https://example.invalid"\n'

@@ -49,21 +49,36 @@ pass `--source-lock` explicitly when publishing another checkout's artifact.
 ## Build a separately tested RPM configuration
 
 ```sh
-python3 build/linux/build-rpm.py --jobs 12 --rpm-release <release>
+python3 build/linux/build-rpm.py --jobs 24 --rpm-release <release>
 ```
 
-The helper aligns the generated version files with Brave's package version using
-the pinned upstream version generator, then uses a non-component `Static` configuration, release-channel
-packaging and `out/frankenbrowser-rpm`. It first builds the browser and focused
-workspace suites, waits for those tests, then builds
+The default is the production `Release` configuration, using
+`out/frankenbrowser-rpm-release`. The helper fetches the browser PGO profile
+selected by the pinned Chromium `chrome/build/linux.pgo.txt` and the matching
+V8 builtins profile. V8 metadata must match both its version and the revision
+in Chromium DEPS. Downloads are cached without pruning older profiles.
+
+Release explicitly enables `is_official_build`, ThinLTO, browser PGO
+(`chrome_pgo_phase=2`) and V8 builtins optimization. It verifies the resolved GN
+settings and exact profile paths after building and records them, along with
+profile SHA256 hashes, in `build-configuration.json` in the output directory.
+Private Brave keys remain optional; credential-dependent services retain their
+existing behavior when keys are empty. Installed packages continue to update
+through the RPM repository.
+
+The helper aligns generated version files with Brave's package version, builds
+the browser and focused suites, waits for those tests, then builds
 `//chrome/installer/linux:stable_rpm`. Its output is
 `frankenbrowser-<version>-<release>.<architecture>.rpm` in that output directory.
 The release defaults to `1`; use the next release above the latest published
-package for the same Brave version. The GN output filename and RPM spec receive the same release
-number, and the helper verifies the resulting package's version and release.
-For an official optimized configuration use `--configuration Release` and validate that
-configuration separately. Optional product features follow the development
-helper's defaults unless `--full-brave-features` is supplied.
+package for the same Brave version. The GN output filename and RPM spec receive
+the same release number, and the helper verifies the resulting package metadata.
+
+`--configuration Static` remains available for development, using the existing
+`out/frankenbrowser-rpm` by default. Component and Static builds do not fetch PGO
+profiles. Optional product features follow the development helper's defaults
+unless `--full-brave-features` is supplied. An enabled feature that requires a
+private service key may still require that key.
 
 Both packaged configurations explicitly disable developer `DCHECK`s and
 expensive diagnostic checks. Chromium otherwise enables them for non-official
@@ -83,10 +98,13 @@ substantial compilation even when the component build has finished.
 The first validated `Static` RPM build, on a 32-thread, 32 GB workstation, used
 16 compilation jobs. The release-3 assertion-policy change required a broad
 rebuild; memory pressure required reducing concurrency, and it completed at
-12 jobs after the heaviest browser compilation. Use 12 as a starting point for
-broad rebuilds on similar hardware, and choose concurrency from available memory
-on other machines or when sharing resources. Interrupted builds retain completed objects
-and can resume with a different `--jobs` value.
+12 jobs after the heaviest browser compilation. Release 10 completed its
+Static build with 20 jobs. The current maintainer's preference for the next build
+is 24 jobs, as shown above; that concurrency has not yet been validated for a
+full ThinLTO build. Choose concurrency from available memory on other machines
+or when sharing resources. Interrupted builds retain completed objects and can
+resume with a different `--jobs` value. ThinLTO linking can have a different
+memory peak from ordinary compilation.
 
 The Linux package identity is `frankenbrowser`, its executable is
 `/opt/frankenbrowser/frankenbrowser`, and the command link is
@@ -129,7 +147,7 @@ Brave version, give it a new RPM Release through the pinned packaging pipeline.
 Never delete the previous published package to reuse an identity.
 
 ```sh
-python3 build/linux/build-rpm.py --jobs 12 --rpm-release <release>
+python3 build/linux/build-rpm.py --jobs 24 --rpm-release <release>
 ```
 
 Increment again for another changed artifact at this Brave version. A new Brave
@@ -170,8 +188,11 @@ python3 scripts/publish-rpm.py path/to/frankenbrowser.rpm \
 It contains the actual package metadata and hash, source SHAs, the configuration
 and six false check fields. Set a field to JSON `true` only after that check
 finishes successfully, with its log retained. `rpm_install` and `rpm_smoke`
-refer to the installed package, not the source tree. Correct the configuration
-if `Release` was used instead of `Static`. The publisher requires every check,
+refer to the installed package, not the source tree. The template imports
+`build-configuration.json` when present and rejects a source/release mismatch.
+A legacy build without that record defaults to `Static`; review its configuration
+against the build evidence. Release publication requires the recorded official,
+ThinLTO, browser PGO and V8 PGO settings. The publisher requires every check,
 a non-component build and the exact selected source lock; a template alone is
 not acceptable evidence.
 

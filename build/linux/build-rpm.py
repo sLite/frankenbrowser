@@ -12,13 +12,15 @@ import sys
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--jobs', type=int, default=6)
-    parser.add_argument('--build-dir', default='frankenbrowser-rpm')
-    parser.add_argument('--configuration', choices=['Static', 'Release'], default='Static')
+    parser.add_argument('--build-dir', help='Output directory name; defaults to frankenbrowser-rpm-release')
+    parser.add_argument('--configuration', choices=['Static', 'Release'], default='Release')
     parser.add_argument('--rpm-release', type=int, default=1,
                         help='RPM release number; increment for fork changes at the same Brave version')
     parser.add_argument('--build-image', action='store_true')
     parser.add_argument('--full-brave-features', action='store_true')
     args = parser.parse_args()
+    args.build_dir = args.build_dir or ('frankenbrowser-rpm-release'
+                                       if args.configuration == 'Release' else 'frankenbrowser-rpm')
     if args.jobs < 1 or not re.fullmatch(r'[A-Za-z0-9_-]+', args.build_dir):
         parser.error('positive jobs and a simple build directory name are required')
     if args.rpm_release < 1:

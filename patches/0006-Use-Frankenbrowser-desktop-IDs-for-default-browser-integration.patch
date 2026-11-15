@@ -1,7 +1,7 @@
 From 7c8d5817f7abca566da26e6afef7fa19b59b1dab Mon Sep 17 00:00:00 2001
 From: Armin Walland <armin@wal.land>
 Date: Sun, 15 Nov 2026 23:02:33 +0100
-Subject: [PATCH 6/6] Use Frankenbrowser desktop IDs for default browser
+Subject: [PATCH 6/7] Use Frankenbrowser desktop IDs for default browser
  integration
 
 ---

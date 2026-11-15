@@ -9,13 +9,23 @@ import subprocess
 
 
 CHROMIUM_UPDATER_ENDPOINT = 'https://update.googleapis.com/service/update2/json'
+PRODUCTION_SETTINGS = {
+    'is_official_build': True,
+    'is_debug': False,
+    'is_component_build': False,
+    'use_thin_lto': True,
+    'chrome_pgo_phase': 2,
+    'v8_enable_builtins_optimization': True,
+    'dcheck_always_on': False,
+    'enable_expensive_dchecks': False,
+}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--jobs', type=int, default=6)
     parser.add_argument('--configuration', choices=['Component', 'Static', 'Release'], default='Component')
-    parser.add_argument('--build-dir', default='frankenbrowser')
+    parser.add_argument('--build-dir', help='Output directory name; Release defaults to frankenbrowser-release')
     parser.add_argument('--channel', choices=['release', 'beta', 'dev', 'nightly'])
     parser.add_argument('--rpm-release', type=int, help='Positive RPM release number')
     parser.add_argument('--target', help='Optional comma-separated Brave build targets')
@@ -25,6 +35,8 @@ def main():
     parser.add_argument('--full-brave-features', action='store_true',
                         help='Include optional Brave product features in this development build')
     args = parser.parse_args()
+    args.build_dir = args.build_dir or ('frankenbrowser-release'
+                                       if args.configuration == 'Release' else 'frankenbrowser')
     if args.jobs < 1:
         parser.error('--jobs must be positive')
     if args.rpm_release is not None and args.rpm_release < 1:
@@ -87,11 +99,54 @@ def main():
     record('building')
     final_status = 'failed'
     try:
+        profiles = None
+        if args.configuration == 'Release':
+            prepared = subprocess.run(
+                ['podman', 'run', '--rm', '--userns=keep-id', '--security-opt=label=disable',
+                 '-v', f'{root}:{root}', *private_files, '-w', str(root), image,
+                 'python3', str(root / 'build/linux/prepare-release-profiles.py')],
+                check=True, text=True, stdout=subprocess.PIPE)
+            profiles = json.loads(prepared.stdout)
+            # Brave disables PGO outside its private release environment. Override
+            # that default explicitly, using the public, revision-matched profiles.
+            build += ['--gn', 'chrome_pgo_phase:2', '--gn', 'use_thin_lto:true',
+                      '--gn', 'v8_enable_builtins_optimization:true',
+                      '--gn', f'pgo_data_path:{profiles["browser"]["gn_path"]}',
+                      '--gn', f'v8_builtins_profiling_log_file:{profiles["v8"]["gn_path"]}',
+                      # Installed RPMs continue to update through the RPM repository.
+                      '--gn', 'enable_updater:false', '--gn', 'enable_update_notifications:false']
         subprocess.run(['podman', 'run', '--rm', '--name', 'frankenbrowser-build',
                         '--env', f'SISO_LIMITS=local={args.jobs},remote={args.jobs}',
                         '--userns=keep-id', '--security-opt=label=disable',
                         '-v', f'{root}:{root}', *private_files, '-w', str(root / 'brave/src/brave'),
                         image, *build], check=True)
+        if args.configuration == 'Release':
+            resolved = subprocess.run(
+                ['podman', 'run', '--rm', '--userns=keep-id', '--security-opt=label=disable',
+                 '-v', f'{root}:{root}', *private_files, '-w', str(root / 'brave/src'), image,
+                 'buildtools/linux64/gn', 'args', f'out/{args.build_dir}', '--list', '--short'],
+                check=True, text=True, stdout=subprocess.PIPE)
+            settings = {}
+            expected = {**PRODUCTION_SETTINGS,
+                        'pgo_data_path': profiles['browser']['gn_path'],
+                        'v8_builtins_profiling_log_file': profiles['v8']['gn_path']}
+            for line in resolved.stdout.splitlines():
+                name, separator, value = line.partition(' = ')
+                if separator and name in expected:
+                    settings[name] = json.loads(value)
+            if settings != expected:
+                raise RuntimeError(f'Release optimization settings do not match: {settings}')
+            lock = json.loads((root / 'sources.lock.json').read_text())
+            configuration = {
+                'configuration': 'Release', 'component': False,
+                'optimizations': settings, 'profiles': profiles,
+                'rpm_release': args.rpm_release,
+                'source': {'implementation': lock['implementation']['revision'],
+                           'chromium': lock['engine_dependencies']['chromium']['revision']},
+            }
+            output = root / 'brave/src/out' / args.build_dir
+            output.mkdir(parents=True, exist_ok=True)
+            (output / 'build-configuration.json').write_text(json.dumps(configuration, indent=2) + '\n')
         if args.verify:
             subprocess.run(['python3', str(root / 'scripts/test-browser-workspaces.py'),
                             '--build-dir', args.build_dir],

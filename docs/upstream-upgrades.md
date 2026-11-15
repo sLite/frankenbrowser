@@ -345,9 +345,10 @@ binary, migrate a real profile in the background, or replace system Brave.
 ## 8 Build and publish the verified RPM
 
 Follow [RPM publishing](rpm-publishing.md). Use `build/linux/build-rpm.py` in the
-maintenance checkout to build and test the non-component configuration in its
-own output directory. Install and smoke-test the exact RPM in a disposable
-environment with a fresh profile and the browser sandbox enabled. A green
+maintenance checkout to build and test the default production Release configuration
+with browser/V8 PGO and ThinLTO in its own output directory. Preserve its
+`build-configuration.json` and profile hashes with the validation evidence.
+Install and smoke-test the exact RPM in a disposable environment with a fresh profile and the browser sandbox enabled. A green
 component build alone is insufficient.
 
 Create the validation receipt from the exact RPM and selected source lock, and

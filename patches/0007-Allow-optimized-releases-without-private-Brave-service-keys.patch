@@ -1,0 +1,80 @@
+From ed3628170e2b1ad49d3789ced61ddb8b793f4aba Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Sun, 15 Nov 2026 23:10:13 +0100
+Subject: [PATCH 7/7] Allow optimized releases without private Brave service
+ keys
+
+---
+ components/ai_chat/core/common/buildflags/BUILD.gn | 8 ++------
+ components/brave_search/common/buildflags/BUILD.gn | 4 +---
+ components/constants/BUILD.gn                      | 4 +---
+ components/speech_to_text/BUILD.gn                 | 4 +---
+ 4 files changed, 5 insertions(+), 15 deletions(-)
+
+diff --git a/components/ai_chat/core/common/buildflags/BUILD.gn b/components/ai_chat/core/common/buildflags/BUILD.gn
+index 5620d71fd..b42cc1a6d 100644
+--- a/components/ai_chat/core/common/buildflags/BUILD.gn
++++ b/components/ai_chat/core/common/buildflags/BUILD.gn
+@@ -14,12 +14,8 @@ declare_args() {
+   service_key_aichat = ""
+ }
+ 
+-if (is_official_build) {
+-  # Not needed for Brave Origin builds, which ship with AI Chat disabled
+-  # (enable_ai_chat = !is_brave_origin_branded).
+-  if (!is_brave_origin_branded) {
+-    assert(service_key_aichat != "")
+-  }
++if (is_official_build && enable_ai_chat) {
++  assert(service_key_aichat != "")
+ }
+ 
+ buildflag_header("buildflags") {
+diff --git a/components/brave_search/common/buildflags/BUILD.gn b/components/brave_search/common/buildflags/BUILD.gn
+index 258dc6d55..359f6c6e7 100644
+--- a/components/brave_search/common/buildflags/BUILD.gn
++++ b/components/brave_search/common/buildflags/BUILD.gn
+@@ -9,9 +9,7 @@ declare_args() {
+   service_key_search = ""
+ }
+ 
+-if (is_official_build) {
+-  assert(service_key_search != "")
+-}
++# Optimized Frankenbrowser releases retain the development build's empty key.
+ 
+ buildflag_header("buildflags") {
+   header = "buildflags.h"
+diff --git a/components/constants/BUILD.gn b/components/constants/BUILD.gn
+index ab2f1a591..20539d819 100644
+--- a/components/constants/BUILD.gn
++++ b/components/constants/BUILD.gn
+@@ -12,9 +12,7 @@ declare_args() {
+   brave_services_key = ""
+ }
+ 
+-if (is_official_build) {
+-  assert(brave_services_key != "")
+-}
++# Optimized Frankenbrowser releases also use the keyless service fallbacks.
+ 
+ buildflag_header("brave_services_key") {
+   # Please use //brave/components/constants instead.
+diff --git a/components/speech_to_text/BUILD.gn b/components/speech_to_text/BUILD.gn
+index 5a877c70c..26c7dfb38 100644
+--- a/components/speech_to_text/BUILD.gn
++++ b/components/speech_to_text/BUILD.gn
+@@ -10,9 +10,7 @@ declare_args() {
+   service_key_stt = ""
+ }
+ 
+-if (is_official_build) {
+-  assert(service_key_stt != "")
+-}
++# Optimized Frankenbrowser releases retain the development build's empty key.
+ 
+ buildflag_header("buildflags") {
+   header = "buildflags.h"
+-- 
+2.56.0
+
