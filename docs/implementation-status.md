@@ -115,8 +115,9 @@ The broader Zen interface remains ahead.
   exceptions, debounce and Brave's MV2 extension toggles are disabled. HTTPS
   upgrades no longer wait for Brave's exception list; they upgrade every host and
   fall back to HTTP. Fingerprinting, cookie, storage and script protections remain.
-  The build helper disables Tor, PSST, Brave's usage ping and local AI
-  (semantic history/tab search). Widevine installs from Google after
+  The build helper compiles out Leo AI chat, Wallet, Rewards, News and Playlist
+  to reduce build cost, and Tor, PSST, Brave's usage ping and local AI
+  (semantic history/tab search) because they need Brave's servers. Widevine installs from Google after
   opting in under Settings → Extensions and restarting. Safe Browsing and network
   geolocation still route to Brave's key-protected proxies and do not work. Use an
   extension such as uBlock Origin Lite for ad blocking.
@@ -135,6 +136,9 @@ The branch is `frankenbrowser`; the root repository retains exported commits in
 `patches/` and exact revisions in `sources.lock.json`.
 
 ## Verification
+
+Log and evidence paths below are in the ignored `artifacts/` directory of the
+workspace that ran each check; other workspaces do not have them.
 
 Passed:
 
@@ -293,7 +297,8 @@ implementation:
   fresh Home workspace is bootstrapped on the next launch.
 - Cookie/site storage is isolated. History, passwords, bookmarks and extensions
   still belong to the shared browser profile. Selected-tab memory is currently
-  per process, while the workspace registry and active identity persist.
+  per process, while the workspace registry and active identity persist; after
+  a restart other workspaces start on their first Essential.
 - Pins and Essentials are filtered by identity. Zen-style Glance/Split View,
   compact chrome and the broader Zen customization model are later
   milestones. Workspace colors tint the theme rather than painting Zen-style
@@ -314,7 +319,7 @@ its implementation is `6ba40cd891814f98dd450b27205042bdd5709391`.
 It is the first published package with developer assertions disabled for
 Static/Release builds. The component development build retains upstream diagnostics.
 
-Workspace-managed settings and the private-window/DevTools fixes are newer than
-release 3 and are validated in the component development build. They require the
-next RPM update to reach installed packages; no new RPM was built or published
-for these changes.
+Everything newer than release 3 (workspace-managed settings, private-window and
+DevTools fixes, keyless services, pinned addresses, colors, pinned tab unloading
+and the vertical-strip fixes) is validated in the component development build.
+These changes reach installed packages with the next published RPM.

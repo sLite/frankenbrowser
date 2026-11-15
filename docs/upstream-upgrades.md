@@ -37,7 +37,7 @@ writable source trees, generated headers, node_modules and build outputs may not
 be shared. Never symlink the maintenance source tree to the active source tree.
 
 The current build helper uses the fixed container name `frankenbrowser-build`.
-Serialize browser builds on this machine unless that helper is deliberately
+Serialize browser builds on one machine unless that helper is deliberately
 extended and tested for separate build roots and resource limits.
 
 ## Release and authorization policy
@@ -62,7 +62,8 @@ extended and tested for separate build roots and resource limits.
 
 ## 1 Check availability and capture the baseline
 
-Start in `/home/armin/git/frankenbrowser` and read this runbook, the active source
+Start in the canonical project root (for the scheduled job, the workspace path in
+`automation/weekly-brave-upgrade.json`) and read this runbook, the active source
 lock, applicable AGENTS.md files and the current automation prompt. Run:
 
 ```sh
@@ -89,8 +90,11 @@ owner has ended. Unknown ownership means defer. Release only your own lease.
 Record both repositories' branches, HEADs and status, the exact root commit,
 the source lock, active build path, build settings, toolchain/image identity,
 disk space and available memory. Verify that the primary Brave implementation
-HEAD and Chromium HEAD agree with the lock. A mismatch needs reconciliation,
-not an automatic overwrite of the lock.
+HEAD's tree equals `implementation.tree` and that Chromium HEAD equals the
+locked engine revision. The implementation commit ID may differ from
+`implementation.revision` in a workspace that rebuilt the branch from the
+patches; the tree must not. A tree mismatch needs reconciliation, not an
+automatic overwrite of the lock.
 
 Before any later promotion, preserve the old implementation through an immutable
 backup ref and retain the previous runnable build. If an active-build manifest
@@ -184,7 +188,9 @@ by removing workspace isolation or reducing the acceptance criteria.
 ## 4 Sync the matching engine and build
 
 From the candidate's Brave source, install locked dependencies and run the
-version's normal `pnpm run sync` flow. Confirm that the checked-out candidate
+version's normal `pnpm run sync` flow with the pnpm major version it requires
+(pnpm 11 for 1.102.8; run it through `npm exec --package=pnpm@<version>` when the
+host pnpm differs). Confirm that the checked-out candidate
 branch/HEAD survives it. Sync the exact Chromium ref specified by that candidate
 and record the resolved engine SHA. Let Brave apply its own and our Chromium
 patches, sync DEPS and run toolchain hooks.
@@ -195,7 +201,8 @@ Unexpected modifications in a derived engine checkout must be preserved and
 explained before a sync can overwrite them. Do not override a newer Brave
 revision's expected engine to reuse the old build.
 
-On this host, clear `APPIMAGE` and `APPDIR` when invoking host Node/pnpm; the
+When Node/pnpm run inside an Orca session or another AppImage wrapper, clear
+`APPIMAGE` and `APPDIR` when invoking them; the
 Ubuntu build container does not need the host wrapper environment. Validate the
 candidate's Node/pnpm requirements, release build timestamp and toolchain hooks.
 
@@ -255,16 +262,18 @@ the limitation; do not silently grandfather it into the updated browser.
 ## 6 Prepare a reproducible and runnable candidate
 
 Export the rebased implementation commits relative to the new upstream base
-into a version-specific patch directory. The source lock must explicitly list
-only that active ordered series; do not glob together old and new patch sets.
-Keep historical patches through version control and retained release records.
+into `patches/`, replacing the previous series. The source lock must explicitly
+list only that active ordered series; do not keep old and new patch sets side by
+side. Keep historical patches through version control and retained release records.
 
 Verify reproduction in a temporary Git index: read the exact upstream tree,
 apply the exported series with `git apply --cached`, write the resulting tree,
 and compare its tree ID with the tested implementation. This verifies the whole
-delta without touching a live source checkout. Record the check and patch hashes.
+delta without touching a live source checkout. Record the check and patch hashes,
+and record the tested tree as `implementation.tree` in the lock.
 
 Prepare updated root metadata containing the upstream and implementation SHAs,
+the implementation tree ID,
 Brave/Chromium versions and engine SHA, active patches, build settings, test
 summaries, candidate path and previous baseline. Update the upgrade history with
 compatibility fixes and any user-visible changes. Commit only task-owned files.
@@ -310,8 +319,9 @@ reset or discard dirty files to make it succeed.
 
 Synchronize the primary engine/DEPS to the newly recorded versions without
 building into or overwriting the old runnable output. The tested bundle remains
-independent of this source sync. Verify the actual primary source HEADs against
-the proposed lock before committing the active metadata.
+independent of this source sync. Verify the actual primary source HEADs (the
+implementation by tree ID) against the proposed lock before committing the
+active metadata.
 
 Promote the prepared root metadata through a normal fast-forward or reviewed
 commit based on the still-current root baseline. Confirm that exported patches,
@@ -343,7 +353,7 @@ component build alone is insufficient.
 Create the validation receipt from the exact RPM and selected source lock, and
 mark checks passed only after their recorded processes complete. Publish with
 `scripts/publish-rpm.py`, passing
-`--credentials /home/armin/git/frankenbrowser/publish.env` and an explicit
+`--credentials <canonical-project-root>/publish.env` and an explicit
 `--validation-report` and `--record` under this run's artifacts. Never copy the
 credentials file into the maintenance worktree or a container. Use the configured
 owner's RPM registry, not Git release attachments or an unrelated destination.

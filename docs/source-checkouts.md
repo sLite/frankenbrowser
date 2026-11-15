@@ -23,8 +23,8 @@ revisions implicitly while updating dependencies.
 
 ## Linux container build
 
-The host is openSUSE Tumbleweed with 32 CPUs, approximately 30 GiB RAM and ample
-disk. Chromium's supported Ubuntu build environment is provided by a local
+The documented builds ran on openSUSE Tumbleweed hosts; the first had 32 CPUs,
+approximately 30 GiB RAM and ample disk. Chromium's supported Ubuntu build environment is provided by a local
 rootless Podman image; host packages and existing browser profiles are untouched.
 
 After source/dependency bootstrap, build the image and component browser:
@@ -50,8 +50,8 @@ python3 scripts/test-browser-workspaces.py
 
 Alternatively, `python3 build/linux/build-browser.py --verify` builds the browser
 and focused suites, then runs those suites automatically. The first complete
-component build and focused suites passed on 2026-11-13; the latest verification
-log is `artifacts/browser-build-verified.log`.
+component build and focused suites passed on 2026-11-13. Build logs stay in the
+ignored `artifacts/` directory of the workspace that ran the build.
 
 Tests run as the current user in the same Ubuntu image. Native browser tests use
 Xvfb with a separate test profile, a local embedded web server and one test per
@@ -158,7 +158,7 @@ These shortcuts replace numbered tab selection while isolated workspaces are
 enabled. If that workspace position does not exist, nothing changes. Ctrl+9
 selects the ninth workspace, even when there are more than nine.
 
-To reorder, open the workspace menu (including the bottom menu button), open a
+To reorder, open the workspace popup from the toolbar's workspace button, open a
 workspace row's three-dot menu, and choose Move earlier or Move later. The menu,
 bottom switcher and shortcuts all use that saved order. Reordering and renaming
 keep the workspace's tabs and login identity. Relaunch with the same profile to
@@ -219,7 +219,8 @@ component output when already building the browser.
 
 The host's npm/node wrappers inherit Orca's `APPIMAGE`/`APPDIR` variables, which
 break child invocations. The system corepack wrapper also points to a missing
-`corepack-default`. Initial dependency setup used:
+`corepack-default`, and Brave's `init`/`sync` scripts need pnpm 11. Initial
+dependency setup used (use `run sync` the same way for later syncs):
 
 ```sh
 env -u APPIMAGE -u APPDIR npm exec --yes --package=pnpm@11.11.0 -- \

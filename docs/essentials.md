@@ -59,8 +59,8 @@ session and recently-closed-tab metadata carry that association through restore;
 the saved definition remains the authority for workspace ownership. A mismatched
 container or removed definition cannot acquire an Essential association.
 
-After a restart, switching to a workspace without a remembered tab selects its
-first Essential, opening it if needed.
+When a window has no remembered tab for a workspace, for example after a restart,
+switching to that workspace selects its first Essential, opening it if needed.
 
 Normal browser session settings control whether live pages return on startup.
 Saved tiles return regardless; unloaded tiles do not automatically open pages.
@@ -70,13 +70,15 @@ resetting it to the tile's pinned address.
 ## Pinned tabs
 
 Ordinary pinned tabs remember the address they had when pinned. Their tab
-context menu offers **Reset to pinned address**, which is always available and
-reloads the saved address fresh, and **Use current page as pinned address**;
-Essentials show the same entries. The address survives restarts and
-is forgotten when the tab is unpinned. It stays saved across repeated restarts,
-even after the restored tab navigates elsewhere. **Unload page** frees a pinned
-tab's page while keeping the tab in place; selecting it again reloads that page. Tabs that were already pinned before this
-feature adopt their restored page as the pinned address.
+context menu offers the same **Reset to pinned address** and **Use current page
+as pinned address** entries as Essentials; reset is always available and loads
+the saved address fresh. The address survives repeated restarts, even after the
+restored tab navigates elsewhere, and is forgotten when the tab is unpinned.
+Tabs that were already pinned before this feature adopt their restored page.
+
+**Unload page** in a pinned tab's menu frees its page but keeps the tab in place;
+selecting it again reloads that page. Unloading the shown tab first selects the
+nearest tab of its workspace, or a new tab if there is none.
 
 Zen import remains deferred. Essentials are implemented directly in the browser;
 they do not depend on an extension or a Zen profile.

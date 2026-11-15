@@ -1,0 +1,610 @@
+From 65127dc895ac6dacdf0d912bb8e4eb8b4f4ca11c Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Sun, 15 Nov 2026 12:05:05 +0100
+Subject: [PATCH 1/4] Add Linux packaging, branding and launcher for
+ Frankenbrowser
+
+Name the executable and package frankenbrowser, give RPMs their own
+identity, alternatives links, icons and profile directory, launch the
+installed browser natively with isolated workspaces and allow the RPM
+release to increase for fork updates.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/linux/BUILD.gn                            |  4 +-
+ build/commands/lib/start.js                   |  5 +-
+ build/config.gni                              | 16 +++++
+ build/linux/BUILD.gn                          |  5 +-
+ .../chrome/common/chrome_constants.cc         | 10 +++
+ .../chrome/common/chrome_paths_linux.cc       | 19 ++++--
+ .../brave-browser/chromium-browser.info       | 20 +++---
+ .../common/brave-origin/chromium-browser.info |  2 +-
+ .../installer/linux/common/installer.py       | 66 +++++++++++++++++++
+ .../chrome/installer/linux/common/wrapper     | 47 +++++++++++++
+ installer/linux/sources.gni                   |  7 +-
+ patches/chrome-installer-linux-BUILD.gn.patch | 54 ++++++++++-----
+ .../chrome-installer-linux-rpm-build.py.patch |  9 ---
+ rewrite/chrome/installer/linux/BUILD.gn.yaml  | 12 ++--
+ 14 files changed, 218 insertions(+), 58 deletions(-)
+ create mode 100644 chromium_src/chrome/installer/linux/common/wrapper
+
+diff --git a/app/linux/BUILD.gn b/app/linux/BUILD.gn
+index f5f4870ade3..87e9f219349 100644
+--- a/app/linux/BUILD.gn
++++ b/app/linux/BUILD.gn
+@@ -15,7 +15,7 @@ if (should_generate_symbols) {
+     symbols_dir = "$brave_dist_dir/$brave_product_name.breakpad.syms"
+     outputs = [ symbols_dir ]
+ 
+-    start = [ brave_product_name ]
++    start = [ brave_exe ]
+ 
+     script = "//brave/tools/posix/generate_breakpad_symbols.py"
+     args = [
+@@ -51,7 +51,7 @@ group("dist_resources") {
+ }
+ 
+ extract_symbols("brave_symbols") {
+-  binary = "$brave_dist_dir/brave"
++  binary = "$brave_dist_dir/$brave_exe"
+ 
+   if (current_cpu == "x86") {
+     # Use "ia32" instead of "x86" for GYP compat.
+diff --git a/build/commands/lib/start.js b/build/commands/lib/start.js
+index da423b8ed5f..32adeef4479 100644
+--- a/build/commands/lib/start.js
++++ b/build/commands/lib/start.js
+@@ -126,7 +126,10 @@ const start = (
+ 
+   let outputPath = options.output_path
+   if (!outputPath) {
+-    outputPath = path.join(config.outputDir, 'brave')
++    outputPath = path.join(
++      config.outputDir,
++      process.platform === 'linux' ? 'frankenbrowser' : 'brave',
++    )
+     if (process.platform === 'win32') {
+       outputPath = outputPath + '.exe'
+     } else if (process.platform === 'darwin') {
+diff --git a/build/config.gni b/build/config.gni
+index 9e5a1b18917..a476e781ca6 100644
+--- a/build/config.gni
++++ b/build/config.gni
+@@ -21,6 +21,7 @@ declare_args() {
+ 
+   brave_product_name = "brave"
+   brave_exe = ""
++  frankenbrowser_rpm_release = 1
+   target_android_output_format = ""
+   brave_android_keystore_path = "."
+   brave_android_keystore_name = ""
+@@ -64,10 +65,20 @@ if (should_generate_symbols && is_mac) {
+ 
+ if (brave_exe == "") {
+   brave_exe = brave_product_name
++  if (is_linux) {
++    brave_exe = "frankenbrowser"
++  }
+ }
+ 
+ brave_dist_dir = "$root_out_dir/dist"
+ 
++if (is_linux) {
++  brave_packaging_files_executables = [
++    "$root_out_dir/$brave_exe",
++    "$root_out_dir/${brave_exe}_sandbox",
++  ]
++}
++
+ # Use different installer/product names for Brave Origin
+ if (is_brave_origin_branded) {
+   _product_brand = "Origin"
+@@ -79,6 +90,11 @@ if (is_brave_origin_branded) {
+   brave_linux_package_name = "brave-browser"
+ }
+ 
++if (is_linux && !is_brave_origin_branded) {
++  brave_linux_package_name = "frankenbrowser"
++  brave_dist_name = "frankenbrowser"
++}
++
+ if (is_win) {
+   brave_exe = "$brave_exe.exe"
+   brave_underline_full_version =
+diff --git a/build/linux/BUILD.gn b/build/linux/BUILD.gn
+index d94d4858734..6b2540da6d0 100644
+--- a/build/linux/BUILD.gn
++++ b/build/linux/BUILD.gn
+@@ -3,6 +3,7 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
++import("//brave/build/config.gni")
+ import("//brave/build/linux/channels.gni")
+ 
+ assert(is_linux)
+@@ -17,7 +18,7 @@ group("brave") {
+ copy("copy_exe") {
+   sources = [ "$root_out_dir/chrome" ]
+ 
+-  outputs = [ "$root_out_dir/brave" ]
++  outputs = [ "$root_out_dir/$brave_exe" ]
+ 
+   deps = [ "//chrome:chrome_initial" ]
+ }
+@@ -25,7 +26,7 @@ copy("copy_exe") {
+ copy("copy_sandbox") {
+   sources = [ "$root_out_dir/chrome_sandbox" ]
+ 
+-  outputs = [ "$root_out_dir/brave_sandbox" ]
++  outputs = [ "$root_out_dir/${brave_exe}_sandbox" ]
+ 
+   deps = [ "//sandbox/linux:chrome_sandbox" ]
+ }
+diff --git a/chromium_src/chrome/common/chrome_constants.cc b/chromium_src/chrome/common/chrome_constants.cc
+index 20c55494739..222bbcbca6e 100644
+--- a/chromium_src/chrome/common/chrome_constants.cc
++++ b/chromium_src/chrome/common/chrome_constants.cc
+@@ -51,6 +51,11 @@ const base::FilePath::CharType kHelperProcessExecutableName[] =
+ const base::FilePath::CharType kBrowserProcessExecutableName[] = FPL("brave");
+ const base::FilePath::CharType kHelperProcessExecutableName[] =
+     FPL("sandboxed_process");
++#elif BUILDFLAG(IS_LINUX)
++const base::FilePath::CharType kBrowserProcessExecutableName[] =
++    FPL("frankenbrowser");
++// Helper processes exec /proc/self/exe on Linux.
++const base::FilePath::CharType kHelperProcessExecutableName[] = FPL("exe");
+ #elif BUILDFLAG(IS_POSIX)
+ const base::FilePath::CharType kBrowserProcessExecutableName[] = FPL("brave");
+ // Helper processes end up with a name of "exe" due to execing via
+@@ -71,6 +76,11 @@ const base::FilePath::CharType kHelperProcessExecutablePath[] =
+ #elif BUILDFLAG(IS_ANDROID)
+ const base::FilePath::CharType kBrowserProcessExecutablePath[] = FPL("brave");
+ const base::FilePath::CharType kHelperProcessExecutablePath[] = FPL("brave");
++#elif BUILDFLAG(IS_LINUX)
++const base::FilePath::CharType kBrowserProcessExecutablePath[] =
++    FPL("frankenbrowser");
++const base::FilePath::CharType kHelperProcessExecutablePath[] =
++    FPL("frankenbrowser");
+ #elif BUILDFLAG(IS_POSIX)
+ const base::FilePath::CharType kBrowserProcessExecutablePath[] = FPL("brave");
+ const base::FilePath::CharType kHelperProcessExecutablePath[] = FPL("brave");
+diff --git a/chromium_src/chrome/common/chrome_paths_linux.cc b/chromium_src/chrome/common/chrome_paths_linux.cc
+index 3064e7d4717..3436c0332e2 100644
+--- a/chromium_src/chrome/common/chrome_paths_linux.cc
++++ b/chromium_src/chrome/common/chrome_paths_linux.cc
+@@ -3,6 +3,8 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+  * You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++#include <string>
++
+ #include "base/environment.h"
+ #include "base/files/file_path.h"
+ #include "base/nix/xdg_util.h"
+@@ -12,9 +14,7 @@
+ 
+ namespace {
+ 
+-// Brave doesn't use CHROME_CONFIG_HOME or Google Chrome's directory names; it
+-// always lives under BraveSoftware, with a channel-specific suffix and a
+-// separate name when Brave Origin branded.
++// Keep the fork's default profile separate from installed Brave profiles.
+ bool BraveGetDefaultUserDataDirectory(base::FilePath* result) {
+   auto env = base::Environment::Create();
+   base::FilePath config_dir = base::nix::GetXDGDirectory(
+@@ -26,7 +26,18 @@ bool BraveGetDefaultUserDataDirectory(base::FilePath* result) {
+ #if BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
+   *result = config_dir.Append("BraveSoftware/Brave-Origin" + data_dir_suffix);
+ #else
+-  *result = config_dir.Append("BraveSoftware/Brave-Browser" + data_dir_suffix);
++  // Packaged channels select their profile even in non-official builds.
++  const auto package_channel = env->GetVar("CHROME_VERSION_EXTRA");
++  if (package_channel == "stable") {
++    data_dir_suffix.clear();
++  } else if (package_channel == "beta") {
++    data_dir_suffix = "-Beta";
++  } else if (package_channel == "dev" || package_channel == "unstable") {
++    data_dir_suffix = "-Dev";
++  } else if (package_channel == "nightly") {
++    data_dir_suffix = "-Nightly";
++  }
++  *result = config_dir.Append("frankenbrowser" + data_dir_suffix);
+ #endif
+   return true;
+ }
+diff --git a/chromium_src/chrome/installer/linux/common/brave-browser/chromium-browser.info b/chromium_src/chrome/installer/linux/common/brave-browser/chromium-browser.info
+index 3322b8a2ce2..6bdeccbdcd1 100644
+--- a/chromium_src/chrome/installer/linux/common/brave-browser/chromium-browser.info
++++ b/chromium_src/chrome/installer/linux/common/brave-browser/chromium-browser.info
+@@ -6,29 +6,29 @@
+ # chromium-browser packages for various platforms.
+ 
+ # Base name of the package.
+-PACKAGE="brave-browser"
++PACKAGE="frankenbrowser"
+ 
+ # Filename of the main executable (for generating launcher scripts, etc.)
+-PROGNAME=brave
++PROGNAME=frankenbrowser
+ 
+ # Base directory for package installation.
+-INSTALLDIR=/opt/brave.com/brave
++INSTALLDIR=/opt/frankenbrowser
+ 
+ # Directory for device policy enrollments.
+-ENROLLMENTDIR=/etc/brave/policies/enrollment
++ENROLLMENTDIR=/etc/frankenbrowser/policies/enrollment
+ 
+ # Display string for desktop menu/icon.
+-MENUNAME="Brave Web Browser"
++MENUNAME="Frankenbrowser"
+ 
+ # Brief package description.
+-SHORTDESC="The web browser from Brave"
++SHORTDESC="A browser with isolated workspaces"
+ 
+ # Detailed package description.
+-FULLDESC="Browse faster by blocking ads and trackers that violate your privacy and cost you time and money."
++FULLDESC="A browser with isolated workspace identities, built on Brave and Chromium."
+ 
+ # Package maintainer information.
+-MAINTNAME="Brave Software"
+-MAINTMAIL="support@brave.com"
++MAINTNAME="Frankenbrowser contributors"
++MAINTMAIL="maintainers@frankenbrowser.invalid"
+ PRODUCTURL="https://brave.com/"
+ 
+-RDN="com.brave.Browser"
++RDN="org.frankenbrowser.Frankenbrowser"
+diff --git a/chromium_src/chrome/installer/linux/common/brave-origin/chromium-browser.info b/chromium_src/chrome/installer/linux/common/brave-origin/chromium-browser.info
+index 9517a52e876..0a4a51d93e9 100644
+--- a/chromium_src/chrome/installer/linux/common/brave-origin/chromium-browser.info
++++ b/chromium_src/chrome/installer/linux/common/brave-origin/chromium-browser.info
+@@ -9,7 +9,7 @@
+ PACKAGE="brave-origin"
+ 
+ # Filename of the main executable (for generating launcher scripts, etc.)
+-PROGNAME=brave
++PROGNAME=frankenbrowser
+ 
+ # Base directory for package installation.
+ INSTALLDIR=/opt/brave.com/brave-origin
+diff --git a/chromium_src/chrome/installer/linux/common/installer.py b/chromium_src/chrome/installer/linux/common/installer.py
+index c59def0989b..66f8bd94423 100644
+--- a/chromium_src/chrome/installer/linux/common/installer.py
++++ b/chromium_src/chrome/installer/linux/common/installer.py
+@@ -6,6 +6,43 @@
+ import override_utils
+ 
+ 
++def _positive_rpm_release(value):
++    if not re.fullmatch(r"[1-9][0-9]*", value):
++        raise argparse.ArgumentTypeError("RPM release must be a positive integer")
++    return int(value)
++
++
++@override_utils.override_function(globals())
++def parse_common_args(original_function, parser=None):
++    parser = original_function(parser)
++    parser.add_argument(
++        "--frankenbrowser-rpm-release", type=_positive_rpm_release, default=1
++    )
++    return parser
++
++
++@override_utils.override_method(InstallerConfig)
++def from_args(cls, original_method, args, output_dir, package_format):
++    config = original_method(args, output_dir, package_format)
++    if package_format == PackageFormat.RPM:
++        config.package_release = str(getattr(args, "frankenbrowser_rpm_release", 1))
++    return config
++
++
++@override_utils.override_function(globals())
++def _process_template_includes(original_function, input_file, include_stack):
++    content = original_function(input_file, include_stack)
++    if pathlib.Path(input_file).name == "postinst.include":
++        command = '"$XDG_ICON_RESOURCE" install --size'
++        if content.count(command) != 1:
++            raise RuntimeError("Review the changed Linux icon-install template")
++        # The package name is intentionally a single word.
++        content = content.replace(
++            command, '"$XDG_ICON_RESOURCE" install --novendor --size'
++        )
++    return content
++
++
+ # This override:
+ # - Maps dev/unstable/alpha -> dev
+ # - Adds nightly as a supported channel
+@@ -44,6 +81,35 @@ def _load_branding_and_version(
+     return data
+ 
+ 
++@override_utils.override_method(InstallerConfig)
++def get_desktop_integration_artifacts(self, original_method) -> list[Artifact]:
++    artifacts = original_method(self)
++    wrapper_name = "frankenbrowser-wrapper"
++    original_target = str(
++        pathlib.Path(self.info_vars["INSTALLDIR"]) / self.info_vars["PACKAGE"]
++    )
++    wrapper_target = str(pathlib.Path(self.info_vars["INSTALLDIR"]) / wrapper_name)
++    result = []
++    for artifact in artifacts:
++        # PACKAGE and PROGNAME coincide on stable. Keep the wrapper separate
++        # from the ELF binary, including non-stable compatibility symlinks.
++        if (
++            artifact.artifact_type == ArtifactType.SYMLINK
++            and artifact.dst_base == "install_dir"
++            and str(artifact.dst) == self.info_vars["PROGNAME"]
++        ):
++            continue
++        if str(artifact.src) == "installer/common/wrapper":
++            artifact.dst = wrapper_name
++        if (
++            artifact.artifact_type == ArtifactType.SYMLINK
++            and artifact.symlink_target == original_target
++        ):
++            artifact.symlink_target = wrapper_target
++        result.append(artifact)
++    return result
++
++
+ # This override stages Brave resources
+ @override_utils.override_method(InstallerConfig)
+ def get_resource_artifacts(self, original_method) -> list[Artifact]:
+diff --git a/chromium_src/chrome/installer/linux/common/wrapper b/chromium_src/chrome/installer/linux/common/wrapper
+new file mode 100644
+index 00000000000..633cbf0c8f1
+--- /dev/null
++++ b/chromium_src/chrome/installer/linux/common/wrapper
+@@ -0,0 +1,47 @@
++#!/bin/bash
++# Copyright 2011 The Chromium Authors
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++# This wrapper is the installed menu/command entry point, not the build helper.
++export CHROME_WRAPPER="$(readlink -f -- "$0")"
++frankenbrowser_dir="$(dirname -- "$CHROME_WRAPPER")"
++
++frankenbrowser_xdg_app_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
++mkdir -p "$frankenbrowser_xdg_app_dir"
++[ -f "$frankenbrowser_xdg_app_dir/mimeapps.list" ] ||
++  touch "$frankenbrowser_xdg_app_dir/mimeapps.list"
++
++export CHROME_VERSION_EXTRA="@@channel"
++export GNOME_DISABLE_CRASH_DIALOG=SET_BY_GOOGLE_CHROME
++
++# Merge enabled features so caller-supplied flags do not erase workspaces.
++# Chromium's --disable-features remains available for troubleshooting.
++frankenbrowser_features="FrankenbrowserWorkspaces"
++frankenbrowser_arguments=()
++frankenbrowser_options_ended=false
++for frankenbrowser_argument in "$@"; do
++  if [[ "$frankenbrowser_options_ended" == false &&
++        "$frankenbrowser_argument" == --enable-features=* ]]; then
++    frankenbrowser_extra_features="${frankenbrowser_argument#--enable-features=}"
++    if [[ -n "$frankenbrowser_extra_features" ]]; then
++      frankenbrowser_features+=",$frankenbrowser_extra_features"
++    fi
++  elif [[ "$frankenbrowser_options_ended" == false &&
++          "$frankenbrowser_argument" == --enable-features ]]; then
++    # An empty feature switch must not override the installed defaults.
++    continue
++  else
++    frankenbrowser_arguments+=("$frankenbrowser_argument")
++    if [[ "$frankenbrowser_argument" == -- ]]; then
++      frankenbrowser_options_ended=true
++    fi
++  fi
++done
++
++# Preserve Chromium's standard stream isolation before entering native code.
++exec < /dev/null
++exec > >(exec cat)
++exec 2> >(exec cat >&2)
++exec -a "$0" "$frankenbrowser_dir/@@PROGNAME" \
++  "--enable-features=$frankenbrowser_features" "${frankenbrowser_arguments[@]}"
+diff --git a/installer/linux/sources.gni b/installer/linux/sources.gni
+index 3f30ee6de66..8fc6bf015bc 100644
+--- a/installer/linux/sources.gni
++++ b/installer/linux/sources.gni
+@@ -16,17 +16,14 @@ common_packaging_files_sources = [
+   "//brave/chromium_src/chrome/app/resources/manpage.1.in",
+   "//brave/chromium_src/chrome/installer/linux/common/$_linux_branding_dir/appdata.xml.template",
+   "//brave/chromium_src/chrome/installer/linux/common/$_linux_branding_dir/chromium-browser.info",
++  "//brave/chromium_src/chrome/installer/linux/common/wrapper",
+ ]
+ 
+ common_packaging_files_excluded_sources = [
+   "//chrome/app/resources/manpage.1.in",
+   "common/appdata.xml.template",
+   "common/chromium-browser.info",
+-]
+-
+-brave_packaging_files_executables = [
+-  "$root_out_dir/brave",
+-  "$root_out_dir/brave_sandbox",
++  "common/wrapper",
+ ]
+ 
+ excluded_packaging_files_executables = [
+diff --git a/patches/chrome-installer-linux-BUILD.gn.patch b/patches/chrome-installer-linux-BUILD.gn.patch
+index 2482dd17d79..dfe63c0c04e 100644
+--- a/patches/chrome-installer-linux-BUILD.gn.patch
++++ b/patches/chrome-installer-linux-BUILD.gn.patch
+@@ -1,5 +1,5 @@
+ diff --git a/chrome/installer/linux/BUILD.gn b/chrome/installer/linux/BUILD.gn
+-index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..9714f6de66fbc8de830a6b7e28b9dc56780f5246 100644
++index 2a75b4c07d1e7..8ef845b1dfb9d 100644
+ --- a/chrome/installer/linux/BUILD.gn
+ +++ b/chrome/installer/linux/BUILD.gn
+ @@ -2,6 +2,7 @@
+@@ -20,29 +20,39 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..9714f6de66fbc8de830a6b7e28b9dc56
+  packaging_files_binaries = packaging_files_executables + packaging_files_shlibs
+  
+  # TODO(mmoss) Any convenient way to get all the relevant build files?
+-@@ -210,6 +214,10 @@ action("merge_rpm_dependencies") {
++@@ -115,6 +119,9 @@ packaging_files = packaging_files_binaries + [
++                     "$root_out_dir/MEIPreload/manifest.json",
++                     "$root_out_dir/MEIPreload/preloaded_data.pb",
++                   ]
+++packaging_files +=
+++    [ "//brave/chromium_src/chrome/installer/linux/common/installer.py" ]
+++
++ if (enable_swiftshader) {
++   packaging_files += [ "$root_out_dir/vk_swiftshader_icd.json" ]
++ }
++@@ -210,6 +217,10 @@ action("merge_rpm_dependencies") {
+  strip_binary("strip_chrome_binary") {
+    binary_input = "$root_out_dir/chrome"
+    deps = [ "//chrome" ]
+ +  deps += strip_chrome_binary_deps
+-+  binary_input = "$root_out_dir/brave"
+-+  symbol_output = "$root_out_dir/brave.debug"
+-+  stripped_binary_output = "$root_out_dir/brave.stripped"
+++  binary_input = "$root_out_dir/$brave_exe"
+++  symbol_output = "$root_out_dir/$brave_exe.debug"
+++  stripped_binary_output = "$root_out_dir/$brave_exe.stripped"
+  }
+  
+  strip_binary("strip_chrome_crashpad_handler") {
+-@@ -225,6 +233,10 @@ strip_binary("strip_chrome_management_service") {
++@@ -225,6 +236,10 @@ strip_binary("strip_chrome_management_service") {
+  strip_binary("strip_chrome_sandbox") {
+    binary_input = "$root_out_dir/chrome_sandbox"
+    deps = [ "//sandbox/linux:chrome_sandbox" ]
+ +  deps += strip_chrome_sandbox_deps
+-+  binary_input = "$root_out_dir/brave_sandbox"
+-+  symbol_output = "$root_out_dir/brave_sandbox.debug"
+-+  stripped_binary_output = "$root_out_dir/brave_sandbox.stripped"
+++  binary_input = "$root_out_dir/${brave_exe}_sandbox"
+++  symbol_output = "$root_out_dir/${brave_exe}_sandbox.debug"
+++  stripped_binary_output = "$root_out_dir/${brave_exe}_sandbox.stripped"
+  }
+  
+  # On ChromeOS, system services depend on real ANGLE libraries rather than dummy
+-@@ -378,6 +390,8 @@ copy("common_packaging_files") {
++@@ -378,6 +393,8 @@ copy("common_packaging_files") {
+    }
+  
+    outputs = [ "$root_out_dir/installer/common/{{source_file_part}}" ]
+@@ -51,7 +61,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..9714f6de66fbc8de830a6b7e28b9dc56
+  }
+  
+  copy("deb_packaging_files") {
+-@@ -484,6 +498,7 @@ group("installer_deps") {
++@@ -484,6 +501,7 @@ group("installer_deps") {
+      ":theme_files",
+      "//chrome",
+    ]
+@@ -59,7 +69,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..9714f6de66fbc8de830a6b7e28b9dc56
+    public_deps += [
+      "//chrome:packed_resources",
+      "//chrome/browser/enterprise/connectors/device_trust/key_management/installer/management_service:chrome_management_service",
+-@@ -561,11 +576,16 @@ group("installer_deps") {
++@@ -561,11 +579,16 @@ group("installer_deps") {
+  template("linux_package") {
+    assert(defined(invoker.channel))
+    channel = invoker.channel
+@@ -76,34 +86,42 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..9714f6de66fbc8de830a6b7e28b9dc56
+    }
+  
+    deb_target_name = "${target_name}_deb"
+-@@ -576,6 +596,12 @@ template("linux_package") {
++@@ -576,6 +599,13 @@ template("linux_package") {
+  
+      inputs = packaging_files
+      outputs = [ "$root_out_dir/${package}-${channel}_${chrome_version_full}-1_${deb_arch}.deb" ]
+ +    outputs = []
+ +    if (channel == "stable") {
+-+      outputs = [ "$root_out_dir/${package}_${chrome_version_full}_${deb_arch}.deb" ]
+++      outputs =
+++          [ "$root_out_dir/${package}_${chrome_version_full}_${deb_arch}.deb" ]
+ +    } else {
+ +      outputs = [ "$root_out_dir/${package}-${channel}_${chrome_version_full}_${deb_arch}.deb" ]
+ +    }
+  
+      args = [
+        "-a",
+-@@ -614,6 +640,10 @@ template("linux_package") {
++@@ -613,9 +643,15 @@ template("linux_package") {
++       script = "rpm/build.py"
+  
+        inputs = packaging_files
+-       outputs = [ "$root_out_dir/${package}-${channel}-${chrome_version_full}-1.${rpm_arch}.rpm" ]
++-      outputs = [ "$root_out_dir/${package}-${channel}-${chrome_version_full}-1.${rpm_arch}.rpm" ]
+++      outputs = [ "$root_out_dir/${package}-${channel}-${chrome_version_full}-${frankenbrowser_rpm_release}.${rpm_arch}.rpm" ]
+ +      if (channel == "stable") {
+ +        outputs = []
+-+        outputs = [ "$root_out_dir/${package}-${chrome_version_full}-1.${rpm_arch}.rpm" ]
+++        outputs = [ "$root_out_dir/${package}-${chrome_version_full}-${frankenbrowser_rpm_release}.${rpm_arch}.rpm" ]
+ +      }
+  
+        args = [
+++        "--frankenbrowser-rpm-release",
+++        "$frankenbrowser_rpm_release",
+          "-a",
+-@@ -718,3 +748,6 @@ if (!is_chromeos) {
++         rpm_arch,
++         "-b",
++@@ -718,3 +754,7 @@ if (!is_chromeos) {
+      }
+    }
+  }
+++
+ +linux_package("nightly") {
+ +  channel = "nightly"
+ +}
+diff --git a/patches/chrome-installer-linux-rpm-build.py.patch b/patches/chrome-installer-linux-rpm-build.py.patch
+index ff8605f8c44..fec949e52ba 100644
+--- a/patches/chrome-installer-linux-rpm-build.py.patch
++++ b/patches/chrome-installer-linux-rpm-build.py.patch
+@@ -18,12 +18,3 @@ index 43237aaad477263815bc59230a67d2da1f47a926..fc3b48726084075f085c1276ed4b78fa
+  
+      staging_dir = output_dir / f"rpm-staging-{channel}"
+      tmp_file_dir = output_dir / f"rpm-tmp-{channel}"
+-@@ -123,6 +125,8 @@ def main() -> None:
+-         with rpm_common_deps_file.open("r") as f:
+-             depends = f.read().replace("\n", ",")
+-         config.rpm_depends = depends
+-+        # Ensure that our signing key is up-to-date (brave/brave-browser#4205).
+-+        config.rpm_depends = f"brave-keyring >= 1.11-1, {depends}"
+- 
+-         if config.info_vars["PACKAGE"] != config.usr_bin_symlink_name:
+-             symlink = config.usr_bin_symlink_name
+diff --git a/rewrite/chrome/installer/linux/BUILD.gn.yaml b/rewrite/chrome/installer/linux/BUILD.gn.yaml
+index 60edb345a1f..c7b0067beca 100644
+--- a/rewrite/chrome/installer/linux/BUILD.gn.yaml
++++ b/rewrite/chrome/installer/linux/BUILD.gn.yaml
+@@ -24,9 +24,9 @@ substitutions:
+     append_to_target:
+       target: strip_chrome_binary
+       code: |-
+-        binary_input = "$root_out_dir/brave"
+-        symbol_output = "$root_out_dir/brave.debug"
+-        stripped_binary_output = "$root_out_dir/brave.stripped"
++        binary_input = "$root_out_dir/$brave_exe"
++        symbol_output = "$root_out_dir/$brave_exe.debug"
++        stripped_binary_output = "$root_out_dir/$brave_exe.stripped"
+ 
+   - description: Build the Brave binary before stripping it.
+     add_literal_to_list:
+@@ -38,9 +38,9 @@ substitutions:
+     append_to_target:
+       target: strip_chrome_sandbox
+       code: |-
+-        binary_input = "$root_out_dir/brave_sandbox"
+-        symbol_output = "$root_out_dir/brave_sandbox.debug"
+-        stripped_binary_output = "$root_out_dir/brave_sandbox.stripped"
++        binary_input = "$root_out_dir/${brave_exe}_sandbox"
++        symbol_output = "$root_out_dir/${brave_exe}_sandbox.debug"
++        stripped_binary_output = "$root_out_dir/${brave_exe}_sandbox.stripped"
+ 
+   - description: Build the Brave sandbox before stripping it.
+     add_literal_to_list:
+-- 
+2.56.0
+

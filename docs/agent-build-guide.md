@@ -18,8 +18,11 @@ Read `sources.lock.json`, `build/linux/Containerfile`,
 - `repositories[name=brave-core]`: upstream URL, checkout path and base revision.
 - `implementation.patches`: the complete implementation series, in apply order.
 - `engine_dependencies.chromium`: expected Chromium version and Git revision.
-- `implementation.revision`: the maintainer's resulting Brave commit, not a
-  commit that can necessarily be fetched from upstream.
+- `implementation.revision`: the Brave commit in the workspace that recorded the
+  lock. It cannot be fetched from upstream, and applying the patches elsewhere
+  gives different commit IDs (see section 3).
+- `implementation.tree`: the Git tree ID of that commit. Applying the patches to
+  the locked base gives this exact tree in every workspace, so use it to verify.
 
 Use the lock from the root commit being built. Do not substitute today's Brave
 or Chromium, or fetch the implementation revision from upstream Brave. This is
@@ -40,8 +43,9 @@ compile jobs or fewer on a smaller machine. Check free space during setup.
 Bootstrap runs on the host before the Ubuntu build image exists. Provide host
 Git, Python 3, Node and pnpm plus the Linux prerequisites required by the pinned
 Brave checkout. Read its README and `package.json` after fetching it. At the
-currently locked revision, Node must satisfy `>=24.16.0 <27.0.0`; pnpm 11.11.0
-was used. The container does not install these tools on the host.
+currently locked revision, Node must satisfy `>=24.16.0 <27.0.0` and Brave's
+`init`/`sync` scripts need pnpm 11 (11.11.0 was used); pnpm 10 rejects their
+`--yes` option. The container does not install these tools on the host.
 
 Check `podman info` and that rootless containers run as the current user. Do not
 run the whole checkout or browser as root. Host package installation depends on
@@ -85,7 +89,7 @@ paths. The invocation has this form:
 
 ```sh
 git -C "$FRANKEN_ROOT/brave/src/brave" am \
-  "$FRANKEN_ROOT/patches/0001-workspace-foundation.patch" \
+  "$FRANKEN_ROOT/patches/0001-Add-Linux-packaging-branding-and-launcher-for-Frankenbrowser.patch" \
   <remaining-patch-paths-in-lock-order>
 ```
 
@@ -101,11 +105,32 @@ those separately. Do not apply the root `patches/` to Chromium directly.
 
 Confirm the resulting branch contains one commit per listed patch above the
 locked base and has no incomplete `git am` operation or unintended local edits.
-All 35 patches in the 2026-11-15 lock were checked against the pinned base using
-a temporary index and reproduced the recorded implementation's exact source
-tree. Reapplying with `git am` can produce different commit IDs because the
-committer metadata changes; that alone is not a reproduction failure. Do not
-change the root lock merely to match locally recreated commit IDs.
+Then verify the source:
+
+```sh
+git -C "$FRANKEN_ROOT/brave/src/brave" rev-parse HEAD^{tree}
+```
+
+The output must equal `implementation.tree`. Commit IDs will differ from
+`implementation.revision`, because `git am` records you as committer with the
+current time; that alone is not a reproduction failure. Do not change the lock
+to match locally created commit IDs.
+
+To update an existing checkout to a newer lock, for example after the patch
+series was replaced, keep the old branch under a tag and rebuild it:
+
+```sh
+cd "$FRANKEN_ROOT/brave/src/brave"
+git tag <backup-tag> frankenbrowser
+git fetch origin <locked-base-sha>
+git checkout -B frankenbrowser <locked-base-sha>
+git am <patch-paths-in-lock-order>
+```
+
+Before doing this, export any local commits that are not yet in the root
+repository's patches; reapply them afterwards from the tag. Verify the tree as
+above, then continue with the sync in section 4, since the base can bring other
+Brave dependencies and Chromium patches.
 
 If a patch fails, first check the base revision, checkout path, prior applied
 patches and local modifications. A locked reconstruction should not require
@@ -134,7 +159,8 @@ This installs the frozen JS dependencies and runs Brave's initialization:
 Chromium, transitive DEPS, depot_tools, Brave dependencies, upstream patches and
 toolchain hooks. It is a large operation; retain logs and inspect the exit code.
 Clearing `APPIMAGE`/`APPDIR` avoids inherited application wrapper interference.
-If the host pnpm launcher is broken, the original bootstrap used:
+If the host pnpm is not version 11 or its launcher is broken, run the pinned
+version through npm, as the original bootstrap did:
 
 ```sh
 env -u APPIMAGE -u APPDIR npm exec --yes --package=pnpm@11.11.0 -- \
@@ -214,6 +240,27 @@ Retain the browser sandbox. Use a disposable test profile, never an existing
 Brave or Zen profile. A normal launch without `--profile` uses the recipient's
 XDG Frankenbrowser data directory.
 
+## 7. Changing the fork and updating the lock
+
+Commit changes on the `frankenbrowser` branch in `brave/src/brave`. Then, from
+the root:
+
+1. Export the series relative to the locked base, replacing the previous files:
+   `git -C brave/src/brave format-patch <locked-base-sha>..frankenbrowser -o patches`
+   after removing the old `patches/*.patch` files.
+2. Update `implementation.patches` to the new filenames in order,
+   `implementation.revision` to `git -C brave/src/brave rev-parse HEAD` and
+   `implementation.tree` to `git -C brave/src/brave rev-parse HEAD^{tree}`.
+   Change `repositories[name=brave-core].revision` only when the upstream base
+   itself changes; it is never the implementation commit.
+3. Check that the exported files reproduce the tree without touching the
+   checkout: with `GIT_INDEX_FILE` set to a temporary file, run `git read-tree
+   <locked-base-sha>`, `git apply --cached` each listed patch in order, and compare
+   `git write-tree` with `implementation.tree`.
+
+Update the documentation for user-visible changes and run the checks that cover
+the change before committing the root repository.
+
 ## Optional references and packaging
 
 For Zen interface work, fetch `repositories[name=zen]` at its locked revision
@@ -228,6 +275,7 @@ maintainer paths in those operational documents refer to that installation;
 use this clone's actual location for local work.
 
 When handing the build back, report the root revision, locked upstream
-revisions, applied patch count, configuration, output path, test results and
+revisions, applied patch count, resulting tree ID, configuration, output path,
+test results and
 manual checks actually performed. Distinguish successful patch reconstruction
 from a complete dependency sync, successful compilation and a tested launch.

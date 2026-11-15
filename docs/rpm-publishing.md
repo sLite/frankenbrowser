@@ -8,8 +8,8 @@ RPM on the host.
 
 ## Credentials and destination
 
-Keep `publish.env` at the canonical project root with mode `0600`. It is ignored
-by Git. The required keys are:
+Keep `publish.env` at the canonical project root of the workspace that publishes,
+with mode `0600`. It is ignored by Git, so each publishing workspace has its own. The required keys are:
 
 ```dotenv
 GITEA_BASE_URL=https://gitea.example.invalid
@@ -35,21 +35,21 @@ certificates when HTTPS is configured, and refuses HTTP redirects. Use the final
 server base URL, including any deployment subpath. An explicit HTTP URL is
 supported for a local registry. Never enable HTTP tracing or print the file.
 
-From any directory:
+From any directory, with `<canonical-project-root>` replaced by that checkout:
 
 ```sh
-python3 /home/armin/git/frankenbrowser/scripts/publish-rpm.py --check
+python3 <canonical-project-root>/scripts/publish-rpm.py --check
 ```
 
 In a maintenance worktree pass
-`--credentials /home/armin/git/frankenbrowser/publish.env`; do not copy the file.
+`--credentials <canonical-project-root>/publish.env`; do not copy the file.
 The source lock defaults to the checkout containing the publishing script, so
 pass `--source-lock` explicitly when publishing another checkout's artifact.
 
 ## Build a separately tested RPM configuration
 
 ```sh
-python3 build/linux/build-rpm.py --jobs 12 --rpm-release 3
+python3 build/linux/build-rpm.py --jobs 12 --rpm-release <release>
 ```
 
 The helper aligns the generated version files with Brave's package version using
@@ -58,8 +58,8 @@ packaging and `out/frankenbrowser-rpm`. It first builds the browser and focused
 workspace suites, waits for those tests, then builds
 `//chrome/installer/linux:stable_rpm`. Its output is
 `frankenbrowser-<version>-<release>.<architecture>.rpm` in that output directory.
-The release defaults to `1`; use `--rpm-release 3` for the current fork update
-at Brave 1.102.8. The GN output filename and RPM spec receive the same release
+The release defaults to `1`; use the next release above the latest published
+package for the same Brave version. The GN output filename and RPM spec receive the same release
 number, and the helper verifies the resulting package's version and release.
 For an official optimized configuration use `--configuration Release` and validate that
 configuration separately. Optional product features follow the development
@@ -80,12 +80,12 @@ the named `frankenbrowser-build` container and must run sequentially. Do not
 launch this second build while the initial component build or its validation
 continuation is still active. A new non-component configuration requires
 substantial compilation even when the component build has finished.
-The first validated `Static` RPM build on this 32-thread, 32 GB workstation used
+The first validated `Static` RPM build, on a 32-thread, 32 GB workstation, used
 16 compilation jobs. The release-3 assertion-policy change required a broad
 rebuild; memory pressure required reducing concurrency, and it completed at
 12 jobs after the heaviest browser compilation. Use 12 as a starting point for
-broad rebuilds here, and choose concurrency from available memory when sharing
-resources or using another machine. Interrupted builds retain completed objects
+broad rebuilds on similar hardware, and choose concurrency from available memory
+on other machines or when sharing resources. Interrupted builds retain completed objects
 and can resume with a different `--jobs` value.
 
 The Linux package identity is `frankenbrowser`, its executable is
@@ -129,7 +129,7 @@ Brave version, give it a new RPM Release through the pinned packaging pipeline.
 Never delete the previous published package to reuse an identity.
 
 ```sh
-python3 build/linux/build-rpm.py --jobs 12 --rpm-release 3
+python3 build/linux/build-rpm.py --jobs 12 --rpm-release <release>
 ```
 
 Increment again for another changed artifact at this Brave version. A new Brave

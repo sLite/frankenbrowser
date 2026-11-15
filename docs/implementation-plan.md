@@ -214,7 +214,7 @@ at deletion stages and verify cleanup resumes. Test cancelled deletion, cleanup
 failure, deleting the last workspace and multiple windows.
 
 Run 50-tab and 200-tab fixtures across two workspaces. Proposed initial target:
-p95 input-to-visible-workspace <=100 ms for warm switching on this machine,
+p95 input-to-visible-workspace <=100 ms for warm switching on one fixed machine,
 measured against Zen and unmodified Brave. This is a target, not a measured
 result. Require no missing, duplicated or misassigned tabs after normal restore
 and injected crashes, and no cross-workspace login or tab exposure.
@@ -276,9 +276,12 @@ HiDPI, RTL, fullscreen and drag/drop. A visually similar sidebar is not sufficie
   visible, and prioritize security updates over feature work. Record tested
   upstream revisions and toolchains for every release.
 
-## Immediate next task
+## Current position
 
-Complete the unmodified Brave build and capture Zen's workspace behavior. Then
-implement the Work/Home proof behind a development feature flag, with mandatory
-container ownership, automatic routing, create/edit/delete and persistence included. That provides the earliest useful answer to the
-core question: can Frankenbrowser *handle like Zen* on Brave's foundation?
+Stage 2 is complete: workspaces own containers, route new tabs automatically,
+project tabs and survive restart and deletion, behind a development feature
+flag. Stage 1's build and launch work is done, but Zen baseline timings and
+behavior recordings were not captured. Parts of stage 4 (workspace-local pins
+and Essentials, colors) and stage 6 (Linux RPM packaging, the upgrade runbook)
+exist. The stage 3 sidebar decision is open; current controls are native views.
+See [implementation status](implementation-status.md) for details.

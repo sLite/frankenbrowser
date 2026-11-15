@@ -16,6 +16,7 @@ requires a browser-interface port, with selective reuse of Zen code and assets.
 - [Source and build notes](docs/source-checkouts.md): revisions, prerequisites, next build steps.
 - [Agent build guide](docs/agent-build-guide.md): reconstruct, patch, build and verify from a fresh root-only clone.
 - [Weekly Brave upgrades](docs/upstream-upgrades.md): release selection, candidate builds, validation, promotion and rollback.
+- [Upgrade history](docs/upgrade-history.md): promoted upstream upgrades and patch-series changes.
 - [RPM building and publishing](docs/rpm-publishing.md): validated packages and the private Gitea registry.
 - [Essentials](docs/essentials.md): workspace app tiles, editing, unloading and persistence.
 - [Source lock](sources.lock.json): exact revisions inspected.
@@ -48,7 +49,7 @@ The corresponding commits are retained in `patches/` so this repository preserve
 the implementation as well as the source lock. The root repository alone is
 not a complete browser source bundle.
 
-Initial target: Linux desktop on the current machine. Windows/macOS follow once
+Initial target: Linux desktop. Windows/macOS follow once
 the core interaction model works. Performance improvements must be measured,
 not assumed from changing engines.
 
@@ -91,13 +92,16 @@ Brave's branding and UI foundation; the broader Zen interface port remains
 ahead. See the build notes for details
 and the implementation status for current limitations.
 
-Brave's component server requires a private key, so Frankenbrowser updates
-Chromium components from Google's public updater and disables Brave-hosted
-features: Shields ad blocking, Tor, debounce, webcompat exceptions and Brave's
-MV2 extension toggles. Safe Browsing is currently unavailable. For DRM video,
-enable Widevine in `brave://settings/extensions` and restart. Shields keeps
-fingerprinting, cookie and script protection; use an extension such as
-uBlock Origin Lite for ad blocking.
+Brave's component, extension and filter-list servers require a private key, so
+Frankenbrowser updates Chromium components and extensions from Google's public
+services and turns off features that depend on Brave-hosted data: Shields ad
+blocking, debounce, webcompat exceptions, Brave's HTTPS-upgrade exception list
+and Brave's MV2 extension toggles. The build helper also compiles out Leo AI chat,
+Wallet, Rewards, News, Playlist, Tor, PSST, Brave's usage ping and local AI
+(`--full-brave-features` restores upstream defaults). Safe Browsing is currently
+unavailable. For DRM video, enable Widevine in `brave://settings/extensions` and
+restart. Shields keeps fingerprinting, cookie and script protection; use an
+extension such as uBlock Origin Lite for ad blocking.
 
 Right-click a website tab and choose **Add to Essentials** to make a saved tile
 above the vertical tab list. Each workspace owns its tiles and their login
