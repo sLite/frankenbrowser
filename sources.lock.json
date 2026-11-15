@@ -1,6 +1,6 @@
 {
   "project": "frankenbrowser",
-  "recorded_on": "2026-11-15",
+  "recorded_on": "2026-11-16",
   "repositories": [
     {
       "name": "zen",
@@ -24,7 +24,7 @@
     "chromium": {
       "version": "158.0.8127.37",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized for brave-core master 3a1441b; the squashed 4-patch series passed the policy suites (plain and sanitized), the component build and all focused workspace suites; latest published RPM 1.102.8-3 uses implementation 6ba40cd891814f98dd450b27205042bdd5709391",
+      "status": "source, DEPS and pinned toolchains synchronized for brave-core master 3a1441b; the 7-patch implementation passed policy, service, container and native browser suites in production Release mode with browser/V8 PGO and ThinLTO; published RPM 1.102.8-11 passed a real upgrade from release 10 and sandboxed installed-browser smoke checks, with remote package content verified; implementation ed3628170e2b1ad49d3789ced61ddb8b793f4aba",
       "revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4"
     },
     "firefox": {

@@ -99,12 +99,16 @@ The first validated `Static` RPM build, on a 32-thread, 32 GB workstation, used
 16 compilation jobs. The release-3 assertion-policy change required a broad
 rebuild; memory pressure required reducing concurrency, and it completed at
 12 jobs after the heaviest browser compilation. Release 10 completed its
-Static build with 20 jobs. The current maintainer's preference for the next build
-is 24 jobs, as shown above; that concurrency has not yet been validated for a
-full ThinLTO build. Choose concurrency from available memory on other machines
-or when sharing resources. Interrupted builds retain completed objects and can
-resume with a different `--jobs` value. ThinLTO linking can have a different
-memory peak from ordinary compilation.
+Static build with 20 jobs. Release 1.102.8-11 completed a full production
+PGO/ThinLTO build with 24 compilation jobs on that host, followed by the focused
+suites, an installed upgrade from release 10 and sandboxed smoke checks. The
+registry copy was verified against the validated package. Root revision
+`1af8b286248cca0f975bf85a6b32edb309c96b2c` contains that build setup; local evidence
+is under `artifacts/production-rpm-publication/` in the workspace that ran it.
+Choose concurrency from available memory on other machines or when sharing
+resources. Interrupted builds retain completed objects and can resume with a
+different `--jobs` value. ThinLTO linking can have a different memory peak from
+ordinary compilation.
 
 The Linux package identity is `frankenbrowser`, its executable is
 `/opt/frankenbrowser/frankenbrowser`, and the command link is
