@@ -24,7 +24,7 @@
     "chromium": {
       "version": "158.0.8127.37",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized; keyless component/service changes passed component suites and a headless component/dictionary download check; pinned addresses (including restored addresses across later restarts), workspace colors, the vertical-tab clipping and position fixes and the centered workspace switcher passed component suites; latest published RPM 1.102.8-3 uses implementation 6ba40cd891814f98dd450b27205042bdd5709391",
+      "status": "source, DEPS and pinned toolchains synchronized; keyless component/service changes passed component suites and a headless component/dictionary download check; pinned addresses (including restored addresses across later restarts), workspace colors, the vertical-tab clipping and position fixes, the centered workspace switcher clickable pinned vertical tabs, pinned tab unloading and immediately hidden Essential tabs passed component suites; latest published RPM 1.102.8-3 uses implementation 6ba40cd891814f98dd450b27205042bdd5709391",
       "revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4"
     },
     "firefox": {
@@ -36,7 +36,7 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "80eaa6b167517f58623648f35c9ebd998511ae13",
+    "revision": "8ac32215f989e6b3b5fb6eb9debadad72e9bbf89",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
@@ -66,7 +66,10 @@
       "patches/0026-Keep-vertical-tabs-still-when-the-bookmark-bar-appears-on-Linux.patch",
       "patches/0027-Keep-restored-pinned-addresses-across-later-restarts.patch",
       "patches/0028-Center-the-workspace-switcher-buttons-in-the-vertical-tab-strip.patch",
-      "patches/0029-Wait-for-visible-tab-layout-before-checking-clipping.patch"
+      "patches/0029-Wait-for-visible-tab-layout-before-checking-clipping.patch",
+      "patches/0030-Keep-pinned-vertical-tabs-clickable-after-pinning.patch",
+      "patches/0031-Add-Unload-page-to-pinned-tab-menus.patch",
+      "patches/0032-Hide-Essential-tabs-as-soon-as-they-are-bound.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }

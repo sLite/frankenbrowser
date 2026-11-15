@@ -36,6 +36,8 @@ The broader Zen interface remains ahead.
   address is kept in session data across repeated restarts (a three-stage
   restart test covers a restored tab that navigates away) and cleared on
   unpinning; tabs pinned before this change adopt their restored page.
+  Unload page discards a pinned tab's page while keeping the tab; an active
+  tab first hands selection to the nearest tab of its workspace.
 - The vertical tab bar has a fixed, centered bottom workspace switcher with
   selectable icons and an active highlight. Hovering an icon shows the full workspace name
   and its numbered shortcut; accessible names carry the same information.
@@ -152,7 +154,7 @@ Passed:
   Settings checks cover real container IDs, live changes from other controls,
   persistent name/icon edits, atomic reorder validation, legacy mutation guards,
   cancelled deletion, cleanup failure/retry, busy state and unavailable services.
-- 49 focused native browser checks (including PRE_/restart pairs) for
+- 54 focused native browser checks (including PRE_/restart pairs) for
   automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.
@@ -163,6 +165,10 @@ Passed:
   positions and the ninth workspace with ten available. Footer checks cover
   visible button bounds, centered buttons, clicking, active styling, saved
   ordering and the tab viewport reserved above it. The restart pair also verifies saved order.
+  Pinned vertical tab checks click every shown pinned tab after pinning, after
+  widening the strip and after a restart with hidden pinned tabs of another
+  workspace. A tab bound to an Essential leaves an overflowing strip at once,
+  and Unload page keeps a pinned tab while discarding its page.
   Extension checks cover the public update endpoint in a build without Brave
   service credentials and a real installed test extension's native popup.
   Keyless-service checks cover skipped Brave-hosted component registration,
