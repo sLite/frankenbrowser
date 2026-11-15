@@ -1,0 +1,163 @@
+From d2be20850c65cd01d5883e88ef6329bbcd6e499c Mon Sep 17 00:00:00 2001
+From: Daniel Selinger <d.selinger@sourcy.io>
+Date: Sun, 15 Nov 2026 11:42:59 +0100
+Subject: [PATCH] Keep hidden pinned tabs from adding vertical strip gaps
+
+Hidden pinned tabs (Essentials, other workspaces) keep a placeholder at the
+next grid position. When the shown pinned tabs filled a row, that placeholder
+started a new row and unpinned tabs began below it, leaving an empty band that
+came and went with the strip width. Start unpinned tabs below the last shown
+pinned tab, reserve separator space only for shown pinned tabs, and show the
+separator only when both shown pinned and unpinned tabs exist.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../frankenbrowser/workspace_browsertest.cc   | 69 +++++++++++++++++++
+ browser/ui/views/tabs/brave_tab_container.cc  | 12 +++-
+ .../tabs/brave_tab_strip_layout_helper.cc     | 15 +++-
+ 3 files changed, 92 insertions(+), 4 deletions(-)
+
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+index 3aa6130f7fc..c716b286d60 100644
+--- a/browser/frankenbrowser/workspace_browsertest.cc
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -30,6 +30,7 @@
+ #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_container_view.h"
+ #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h"
+ #include "brave/browser/ui/views/tabs/brave_tab.h"
++#include "brave/browser/ui/views/tabs/brave_tab_strip_layout_helper.h"
+ #include "brave/browser/ui/views/workspaces/essentials_view.h"
+ #include "brave/browser/ui/views/workspaces/workspace_color_picker.h"
+ #include "brave/browser/ui/views/workspaces/workspace_icon_picker.h"
+@@ -1316,6 +1317,74 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+   EXPECT_EQ(FindEssentialTab(browser(), essential), active);
+ }
+ 
++// Hidden pinned tabs keep a placeholder at the next grid position. When the
++// shown pinned tabs fill a row, that placeholder starts a new row, which must
++// not push the unpinned tabs down.
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       HiddenPinnedTabsLeaveNoGapAtAnyStripWidth) {
++  browser()->GetProfile()->GetPrefs()->SetBoolean(
++      brave_tabs::kVerticalTabsEnabled, true);
++  auto* model = browser()->GetTabStripModel();
++  const auto home = service()->model().active()->id;
++  std::vector<content::WebContents*> pinned;
++  for (int i = 0; i < 3; ++i) {
++    pinned.push_back(OpenTab());
++    model->SetTabPinned(model->GetIndexOfWebContents(pinned.back()), true);
++  }
++  OpenTab();
++  const auto work = service()->Create("Work");
++  ASSERT_TRUE(work);
++  ASSERT_TRUE(service()->Activate(*work));
++  auto* hidden = OpenTab();
++  model->SetTabPinned(model->GetIndexOfWebContents(hidden), true);
++  auto* work_unpinned = OpenTab();
++  const auto plain = service()->Create("Plain");
++  ASSERT_TRUE(plain);
++  ASSERT_TRUE(service()->Activate(*plain));
++  auto* plain_tab = model->GetActiveWebContents();
++
++  auto* view = BraveBrowserView::GetBrowserViewForBrowser(browser());
++  auto* strip = view->vertical_tab_strip_container_view()
++                    ->vertical_tab_strip_region_view()
++                    ->tab_strip();
++  auto tab = [&](content::WebContents* contents) {
++    return strip->tab_at(model->GetIndexOfWebContents(contents));
++  };
++  auto settle = [&] {
++    ASSERT_TRUE(base::test::RunUntil([&] {
++      views::test::RunScheduledLayout(view);
++      return !strip->IsAnimatingInTabStrip();
++    }));
++  };
++  constexpr int kUnpinnedOffset = tabs::kMarginForVerticalTabContainers +
++                                  tabs::kVerticalTabsSpacing +
++                                  tabs::kPinnedUnpinnedSeparatorHeight;
++
++  // Without shown pinned tabs, unpinned tabs start at the top.
++  settle();
++  EXPECT_EQ(tab(plain_tab)->bounds().y(),
++            tabs::kMarginForVerticalTabContainers);
++  EXPECT_EQ(tab(work_unpinned)->height(), 0);
++
++  ASSERT_TRUE(service()->Activate(home));
++  bool filled_one_row = false;
++  for (int width = 150; width <= 400; width += 10) {
++    browser()->GetProfile()->GetPrefs()->SetInteger(
++        brave_tabs::kVerticalTabsExpandedWidth, width);
++    settle();
++    int pinned_bottom = 0;
++    for (auto* contents : pinned) {
++      pinned_bottom = std::max(pinned_bottom, tab(contents)->bounds().bottom());
++    }
++    filled_one_row |= tab(pinned[0])->y() == tab(pinned[2])->y();
++    // The window's initial tab is Home's first unpinned tab.
++    EXPECT_EQ(strip->tab_at(model->IndexOfFirstNonPinnedTab())->y(),
++              pinned_bottom + kUnpinnedOffset)
++        << "strip width " << strip->width();
++  }
++  EXPECT_TRUE(filled_one_row);
++}
++
+ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+                        EssentialShelfProjectsWorkspaceAndReordersThroughDrop) {
+   browser()->GetProfile()->GetPrefs()->SetBoolean(
+diff --git a/browser/ui/views/tabs/brave_tab_container.cc b/browser/ui/views/tabs/brave_tab_container.cc
+index a5ed32b1b95..13bd52ee391 100644
+--- a/browser/ui/views/tabs/brave_tab_container.cc
++++ b/browser/ui/views/tabs/brave_tab_container.cc
+@@ -1967,9 +1967,19 @@ void BraveTabContainer::UpdatePinnedUnpinnedSeparator() {
+ 
+   const int pinned_tab_count = layout_helper_->GetPinnedTabCount();
+   const int total_tab_count = GetTabCount();
++  // Tabs hidden by workspaces (Essentials, other workspaces) do not count.
++  auto any_shown = [this](int begin, int end) {
++    for (int i = begin; i < end; ++i) {
++      if (!IsHiddenByWorkspaces(GetTabAtModelIndex(i))) {
++        return true;
++      }
++    }
++    return false;
++  };
+ 
+   // Only show separator if we have both pinned and unpinned tabs
+-  if (pinned_tab_count == 0 || pinned_tab_count == total_tab_count) {
++  if (!any_shown(0, pinned_tab_count) ||
++      !any_shown(pinned_tab_count, total_tab_count)) {
+     separator_->SetVisible(false);
+     return;
+   }
+diff --git a/browser/ui/views/tabs/brave_tab_strip_layout_helper.cc b/browser/ui/views/tabs/brave_tab_strip_layout_helper.cc
+index 1029509c2d4..44d9c9fc66e 100644
+--- a/browser/ui/views/tabs/brave_tab_strip_layout_helper.cc
++++ b/browser/ui/views/tabs/brave_tab_strip_layout_helper.cc
+@@ -77,12 +77,21 @@ void CalculateVerticalLayout(const std::vector<TabWidthConstraints>& tabs,
+     // we should layout unpinned tabs after separator.
+     consider_separator_bounds =
+         std::ranges::any_of(tabs, [](const TabWidthConstraints& tab) {
+-          return tab.state().pinned() == TabPinned::kPinned;
++          return tab.state().pinned() == TabPinned::kPinned &&
++                 tab.state().open() == TabOpen::kOpen;
+         });
+   } else {
+     // This means pinned tabs are already laid out in grid. So start from the
+-    // bottom of the last pinned tab and add spacing and separator height.
+-    start += result->back().bottom() +
++    // bottom of the last shown pinned tab and add spacing and separator
++    // height. Closed or hidden pinned tabs keep a placeholder at the next grid
++    // position, which can be a new row, so they must not count.
++    int pinned_bottom = 0;
++    for (size_t i = 0; i < result->size(); ++i) {
++      if (tabs[i].state().open() == TabOpen::kOpen) {
++        pinned_bottom = std::max(pinned_bottom, (*result)[i].bottom());
++      }
++    }
++    start += pinned_bottom +
+              kVerticalTabsSpacing /* spacing after the last pinned tab */ +
+              kPinnedUnpinnedSeparatorHeight;
+   }
+-- 
+2.56.0
+

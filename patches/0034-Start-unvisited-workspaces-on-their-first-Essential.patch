@@ -1,0 +1,99 @@
+From 8878d62d97f608f76e1ff01d133eb282febf6446 Mon Sep 17 00:00:00 2001
+From: Daniel Selinger <d.selinger@sourcy.io>
+Date: Sun, 15 Nov 2026 11:29:05 +0100
+Subject: [PATCH] Start unvisited workspaces on their first Essential
+
+Each window remembers the selected tab per workspace only in memory, so after
+a restart switching to another workspace selected its first tab, which is a
+pinned tab. Open the workspace's first Essential instead when no tab is
+remembered, and keep the old fallback for workspaces without Essentials.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../frankenbrowser/workspace_browsertest.cc   | 42 +++++++++++++++++++
+ .../workspace_service_factory.cc              |  9 ++++
+ 2 files changed, 51 insertions(+)
+
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+index a1f3bf84bd5..3aa6130f7fc 100644
+--- a/browser/frankenbrowser/workspace_browsertest.cc
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -1274,6 +1274,48 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+   }));
+ }
+ 
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       PRE_RestoredWorkspaceStartsOnFirstEssential) {
++  const auto home = service()->model().active()->id;
++  const auto work = service()->Create("Work");
++  ASSERT_TRUE(work);
++  ASSERT_TRUE(service()->Activate(*work));
++  auto* pinned = OpenTab();
++  auto* model = browser()->GetTabStripModel();
++  model->SetTabPinned(model->GetIndexOfWebContents(pinned), true);
++  ASSERT_TRUE(service()->AddEssential(
++      *work, "Essential",
++      embedded_test_server()->GetURL("/empty.html?essential").spec()));
++  ASSERT_TRUE(service()->Activate(home));
++  SessionStartupPref::SetStartupPref(
++      browser()->GetProfile(), SessionStartupPref(SessionStartupPref::LAST));
++  SessionServiceFactory::GetForProfile(browser()->GetProfile())
++      ->ResetFromCurrentBrowsers();
++  base::test::TestFuture<void> persisted;
++  browser()->GetProfile()->GetPrefs()->CommitPendingWrite(
++      persisted.GetCallback());
++  ASSERT_TRUE(persisted.Wait());
++}
++
++// After a restart no tab is remembered for other workspaces, so switching to
++// one opens its first Essential rather than its first pinned tab.
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       RestoredWorkspaceStartsOnFirstEssential) {
++  auto* model = browser()->GetTabStripModel();
++  ASSERT_TRUE(base::test::RunUntil(
++      [&] { return model->IndexOfFirstNonPinnedTab() > 0; }));
++  const auto* work = service()->model().AtIndex(1);
++  ASSERT_TRUE(work);
++  ASSERT_EQ(work->essentials.size(), 1u);
++  const auto essential = work->essentials.front().id;
++  const auto work_id = work->id;
++  ASSERT_TRUE(service()->Activate(work_id));
++  auto* active = model->GetActiveWebContents();
++  ASSERT_TRUE(active);
++  EXPECT_EQ(GetEssentialId(active), essential);
++  EXPECT_EQ(FindEssentialTab(browser(), essential), active);
++}
++
+ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+                        EssentialShelfProjectsWorkspaceAndReordersThroughDrop) {
+   browser()->GetProfile()->GetPrefs()->SetBoolean(
+diff --git a/browser/frankenbrowser/workspace_service_factory.cc b/browser/frankenbrowser/workspace_service_factory.cc
+index e83bafd1afb..bd2fe78c225 100644
+--- a/browser/frankenbrowser/workspace_service_factory.cc
++++ b/browser/frankenbrowser/workspace_service_factory.cc
+@@ -17,6 +17,7 @@
+ #include "base/task/sequenced_task_runner.h"
+ #include "brave/browser/containers/containers_service_delegate.h"
+ #include "brave/browser/containers/containers_service_factory.h"
++#include "brave/browser/frankenbrowser/essentials.h"
+ #include "brave/browser/frankenbrowser/workspace_navigation.h"
+ #include "brave/components/containers/content/browser/storage_partition_utils.h"
+ #include "brave/components/frankenbrowser/workspaces/workspace_service.h"
+@@ -207,6 +208,14 @@ class ProfileWorkspaceService : public KeyedService {
+           selections_[browser->GetSessionID().id()][active->container_id];
+       int target = remembered ? model->GetIndexOfWebContents(remembered.get())
+                               : TabStripModel::kNoTab;
++      // Without a remembered tab, e.g. after a restart, start on the first
++      // Essential, opening it if it is unloaded.
++      if (target == TabStripModel::kNoTab &&
++          browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
++          !active->essentials.empty() &&
++          OpenEssential(browser, active->id, active->essentials.front().id)) {
++        continue;
++      }
+       if (target == TabStripModel::kNoTab) {
+         for (int i = 0; i < model->count(); ++i) {
+           if (containers::GetContainerIdForWebContents(
+-- 
+2.56.0
+

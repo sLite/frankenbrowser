@@ -87,6 +87,8 @@ The broader Zen interface remains ahead.
 - Native tab layout and visibility, keyboard traversal, MRU cycling, open-tab
   search and omnibox open-tab results project the active workspace. Switching
   preserves live WebContents and remembers the selected tab per window/workspace.
+  Without a remembered tab, such as after a restart, a workspace opens its first
+  Essential.
   Semantic tab search also filters its inputs and discards results after a switch
   in builds with local AI (`--full-brave-features`).
 - Single-tab and bulk close paths leave a replacement in the current workspace.
@@ -154,7 +156,7 @@ Passed:
   Settings checks cover real container IDs, live changes from other controls,
   persistent name/icon edits, atomic reorder validation, legacy mutation guards,
   cancelled deletion, cleanup failure/retry, busy state and unavailable services.
-- 54 focused native browser checks (including PRE_/restart pairs) for
+- 57 focused native browser checks (including PRE_/restart pairs) for
   automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.
@@ -168,7 +170,8 @@ Passed:
   Pinned vertical tab checks click every shown pinned tab after pinning, after
   widening the strip and after a restart with hidden pinned tabs of another
   workspace. A tab bound to an Essential leaves an overflowing strip at once,
-  and Unload page keeps a pinned tab while discarding its page.
+  and Unload page keeps a pinned tab while discarding its page. Hidden pinned
+  tabs leave no gap above unpinned tabs at any strip width.
   Extension checks cover the public update endpoint in a build without Brave
   service credentials and a real installed test extension's native popup.
   Keyless-service checks cover skipped Brave-hosted component registration,

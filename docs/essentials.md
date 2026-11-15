@@ -59,6 +59,9 @@ session and recently-closed-tab metadata carry that association through restore;
 the saved definition remains the authority for workspace ownership. A mismatched
 container or removed definition cannot acquire an Essential association.
 
+After a restart, switching to a workspace without a remembered tab selects its
+first Essential, opening it if needed.
+
 Normal browser session settings control whether live pages return on startup.
 Saved tiles return regardless; unloaded tiles do not automatically open pages.
 Restoring an existing session keeps a live page's current navigation rather than

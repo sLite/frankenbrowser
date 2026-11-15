@@ -24,7 +24,7 @@
     "chromium": {
       "version": "158.0.8127.37",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized; keyless component/service changes passed component suites and a headless component/dictionary download check; pinned addresses (including restored addresses across later restarts), workspace colors, the vertical-tab clipping and position fixes, the centered workspace switcher clickable pinned vertical tabs, pinned tab unloading and immediately hidden Essential tabs and always available pinned address reset passed component suites; latest published RPM 1.102.8-3 uses implementation 6ba40cd891814f98dd450b27205042bdd5709391",
+      "status": "source, DEPS and pinned toolchains synchronized; keyless component/service changes passed component suites and a headless component/dictionary download check; pinned addresses (including restored addresses across later restarts), workspace colors, the vertical-tab clipping and position fixes, the centered workspace switcher clickable pinned vertical tabs, pinned tab unloading and immediately hidden Essential tabs and always available pinned address reset and first-Essential workspace selection and gap-free pinned grids passed component suites; latest published RPM 1.102.8-3 uses implementation 6ba40cd891814f98dd450b27205042bdd5709391",
       "revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4"
     },
     "firefox": {
@@ -36,7 +36,7 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "94e1d3274c33150906c5bf7a4036c9b5d756d393",
+    "revision": "d2be20850c65cd01d5883e88ef6329bbcd6e499c",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
@@ -70,7 +70,9 @@
       "patches/0030-Keep-pinned-vertical-tabs-clickable-after-pinning.patch",
       "patches/0031-Add-Unload-page-to-pinned-tab-menus.patch",
       "patches/0032-Hide-Essential-tabs-as-soon-as-they-are-bound.patch",
-      "patches/0033-Always-offer-Reset-to-pinned-address.patch"
+      "patches/0033-Always-offer-Reset-to-pinned-address.patch",
+      "patches/0034-Start-unvisited-workspaces-on-their-first-Essential.patch",
+      "patches/0035-Keep-hidden-pinned-tabs-from-adding-vertical-strip-gaps.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }
