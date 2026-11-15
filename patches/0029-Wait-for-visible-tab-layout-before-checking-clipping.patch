@@ -1,0 +1,34 @@
+From 80eaa6b167517f58623648f35c9ebd998511ae13 Mon Sep 17 00:00:00 2001
+From: Armin Walland <armin@wal.land>
+Date: Sun, 15 Nov 2026 01:49:06 +0100
+Subject: [PATCH] Wait for visible tab layout before checking clipping
+
+---
+ browser/frankenbrowser/workspace_browsertest.cc | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+index 0b9e0814b..342ea8076 100644
+--- a/browser/frankenbrowser/workspace_browsertest.cc
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -1127,10 +1127,13 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+   auto* model = browser()->GetTabStripModel();
+   ASSERT_TRUE(model->IsTabPinned(model->GetIndexOfWebContents(essential)));
+   auto* tab = strip->tab_at(model->GetIndexOfWebContents(regular));
+-  // Only a visible pinned area may clip unpinned tabs from above. Pinning
+-  // animates the layout, so wait for the clip to settle.
+-  EXPECT_TRUE(base::test::RunUntil([&] { return tab->clip_path().isEmpty(); }));
+-  EXPECT_FALSE(tab->GetVisibleBounds().IsEmpty());
++  // Pinning and insertion animate the layout. An empty clip can precede
++  // visible bounds, so wait for a visible tab in a settled strip first.
++  ASSERT_TRUE(base::test::RunUntil([&] {
++    return !strip->IsAnimatingInTabStrip() &&
++           !tab->GetVisibleBounds().IsEmpty();
++  }));
++  EXPECT_TRUE(tab->clip_path().isEmpty());
+ }
+ 
+ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+-- 
+2.56.0
+

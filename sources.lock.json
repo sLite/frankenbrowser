@@ -36,7 +36,7 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "17da4b943cab81bbb70fd927eae7a9af5f8d2f42",
+    "revision": "80eaa6b167517f58623648f35c9ebd998511ae13",
     "patches": [
       "patches/0001-workspace-foundation.patch",
       "patches/0002-Connect-workspace-lifecycle-to-containers-and-naviga.patch",
@@ -65,7 +65,8 @@
       "patches/0025-Keep-hidden-pinned-tabs-from-clipping-the-first-vertical-tab.patch",
       "patches/0026-Keep-vertical-tabs-still-when-the-bookmark-bar-appears-on-Linux.patch",
       "patches/0027-Keep-restored-pinned-addresses-across-later-restarts.patch",
-      "patches/0028-Center-the-workspace-switcher-buttons-in-the-vertical-tab-strip.patch"
+      "patches/0028-Center-the-workspace-switcher-buttons-in-the-vertical-tab-strip.patch",
+      "patches/0029-Wait-for-visible-tab-layout-before-checking-clipping.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }
