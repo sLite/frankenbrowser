@@ -1,0 +1,72 @@
+From 17da4b943cab81bbb70fd927eae7a9af5f8d2f42 Mon Sep 17 00:00:00 2001
+From: Daniel Selinger <d.selinger@sourcy.io>
+Date: Sun, 15 Nov 2026 01:32:06 +0100
+Subject: [PATCH 28/28] Center the workspace switcher buttons in the vertical
+ tab strip
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ browser/frankenbrowser/workspace_browsertest.cc   |  6 ++++++
+ .../views/workspaces/workspace_switcher_view.cc   | 15 ++++++++++-----
+ 2 files changed, 16 insertions(+), 5 deletions(-)
+
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+index 500b1f0ad57..0b9e0814ba0 100644
+--- a/browser/frankenbrowser/workspace_browsertest.cc
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -5,6 +5,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <cstdlib>
+ #include <string>
+ #include <string_view>
+ 
+@@ -311,6 +312,11 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+   views::test::RunScheduledLayout(footer);
+   EXPECT_FALSE(footer->button_for_testing(0)->GetVisibleBounds().IsEmpty());
+   EXPECT_FALSE(footer->button_for_testing(1)->GetVisibleBounds().IsEmpty());
++  const auto first = footer->button_for_testing(0)->GetBoundsInScreen();
++  const auto last = footer->button_for_testing(1)->GetBoundsInScreen();
++  EXPECT_LE(std::abs(first.x() + last.right() -
++                     2 * footer->GetBoundsInScreen().CenterPoint().x()),
++            1);
+   EXPECT_EQ(footer->bounds().bottom(), region->GetContentsBounds().bottom());
+   EXPECT_EQ(footer->height(), WorkspaceSwitcherView::kHeight);
+   EXPECT_LT(region->GetTabStripViewportMaxHeight(),
+diff --git a/browser/ui/views/workspaces/workspace_switcher_view.cc b/browser/ui/views/workspaces/workspace_switcher_view.cc
+index 653dc12687b..92d233a98a7 100644
+--- a/browser/ui/views/workspaces/workspace_switcher_view.cc
++++ b/browser/ui/views/workspaces/workspace_switcher_view.cc
+@@ -38,8 +38,10 @@ WorkspaceSwitcherView::WorkspaceSwitcherView(BrowserWindowInterface* browser) {
+       views::ScrollView::ScrollBarMode::kDisabled);
+   scroll_->SetTreatAllScrollEventsAsHorizontal(true);
+   auto buttons = std::make_unique<views::View>();
+-  buttons->SetLayoutManager(std::make_unique<views::BoxLayout>(
+-      views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(4, 0), 4));
++  buttons
++      ->SetLayoutManager(std::make_unique<views::BoxLayout>(
++          views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(4, 0), 4))
++      ->set_main_axis_alignment(views::BoxLayout::MainAxisAlignment::kCenter);
+   buttons_ = scroll_->SetContents(std::move(buttons));
+   if (auto* service = frankenbrowser::WorkspaceServiceFactory::GetForProfile(
+           browser->GetProfile())) {
+@@ -116,9 +118,12 @@ void WorkspaceSwitcherView::Refresh() {
+ void WorkspaceSwitcherView::Layout(PassKey) {
+   constexpr int kMargin = 4;
+   const auto bounds = GetContentsBounds();
+-  buttons_->SetSize(buttons_->GetPreferredSize());
+-  scroll_->SetBounds(bounds.x() + kMargin, bounds.y() + kMargin,
+-                     std::max(0, bounds.width() - 2 * kMargin),
++  const int width = std::max(0, bounds.width() - 2 * kMargin);
++  // Without layer scrolling the contents keep the size set here. Fill the
++  // viewport so the buttons center; a wider row still scrolls.
++  const auto preferred = buttons_->GetPreferredSize();
++  buttons_->SetSize({std::max(preferred.width(), width), preferred.height()});
++  scroll_->SetBounds(bounds.x() + kMargin, bounds.y() + kMargin, width,
+                      std::max(0, bounds.height() - 2 * kMargin));
+   LayoutSuperclass<views::View>(this);
+   if (active_button_) {
+-- 
+2.56.0
+

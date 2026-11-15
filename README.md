@@ -82,7 +82,7 @@ The launcher enables isolated workspaces and stores normal browser data in
 `--user-data-dir /path/to/data` for another location, or `--profile test-name`
 for a separate test profile under this checkout's `profiles/` directory.
 The native workspace button creates, switches, renames and
-deletes workspaces. Vertical tabs have a workspace switcher at the bottom;
+deletes workspaces. Vertical tabs have a centered workspace switcher at the bottom;
 Ctrl+1–9 follows the saved workspace order. Use each workspace's three-dot menu
 to edit its name, icon and color or move it earlier or later. A workspace color
 tints the whole browser window while that workspace is active. Hover a

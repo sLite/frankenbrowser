@@ -69,7 +69,8 @@ resetting it to the tile's pinned address.
 Ordinary pinned tabs remember the address they had when pinned. Their tab
 context menu offers **Reset to pinned address** and **Use current page as pinned
 address**; Essentials show the same entries. The address survives restarts and
-is forgotten when the tab is unpinned. Tabs that were already pinned before this
+is forgotten when the tab is unpinned. It stays saved across repeated restarts,
+even after the restored tab navigates elsewhere. Tabs that were already pinned before this
 feature adopt their restored page as the pinned address.
 
 Zen import remains deferred. Essentials are implemented directly in the browser;

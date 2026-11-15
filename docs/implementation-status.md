@@ -33,10 +33,11 @@ The broader Zen interface remains ahead.
   and a saved pre-upgrade snapshot. See [Essentials](essentials.md).
 - Ordinary pinned tabs record their address when pinned. Their context menu
   offers Reset to pinned address and Use current page as pinned address. The
-  address is kept in session data across restarts and cleared on unpinning;
-  tabs pinned before this change adopt their restored page.
-- The vertical tab bar has a fixed bottom workspace switcher with selectable
-  icons and an active highlight. Hovering an icon shows the full workspace name
+  address is kept in session data across repeated restarts (a three-stage
+  restart test covers a restored tab that navigates away) and cleared on
+  unpinning; tabs pinned before this change adopt their restored page.
+- The vertical tab bar has a fixed, centered bottom workspace switcher with
+  selectable icons and an active highlight. Hovering an icon shows the full workspace name
   and its numbered shortcut; accessible names carry the same information.
   Fifteen built-in icons are available when creating or editing a workspace.
   Workspace management uses the top
@@ -151,7 +152,7 @@ Passed:
   Settings checks cover real container IDs, live changes from other controls,
   persistent name/icon edits, atomic reorder validation, legacy mutation guards,
   cancelled deletion, cleanup failure/retry, busy state and unavailable services.
-- 47 focused native browser checks (including PRE_/restart pairs) for
+- 49 focused native browser checks (including PRE_/restart pairs) for
   automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.
@@ -160,8 +161,8 @@ Passed:
   (built only with local AI).
   Native accelerator dispatch checks numbered workspace selection, absent
   positions and the ninth workspace with ten available. Footer checks cover
-  visible button bounds, clicking, active styling, saved ordering and the tab
-  viewport reserved above it. The restart pair also verifies saved order.
+  visible button bounds, centered buttons, clicking, active styling, saved
+  ordering and the tab viewport reserved above it. The restart pair also verifies saved order.
   Extension checks cover the public update endpoint in a build without Brave
   service credentials and a real installed test extension's native popup.
   Keyless-service checks cover skipped Brave-hosted component registration,
