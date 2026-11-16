@@ -80,5 +80,14 @@ Tabs that were already pinned before this feature adopt their restored page.
 selecting it again reloads that page. Unloading the shown tab first selects the
 nearest tab of its workspace, or a new tab if there is none.
 
+With vertical tabs, the line above unpinned tabs ends in a **Clear** button, as
+in Zen. It closes the current workspace's unpinned tabs but keeps the current
+tab, other selected tabs, the rest of the current split view, and tabs that are
+playing audio (even muted), showing Picture-in-Picture or using the camera,
+microphone or screen capture. Closed tabs can be reopened with **Ctrl+Shift+T**.
+Closing every tab of a group asks first, as **Close other tabs** does. The line
+appears whenever the workspace has unpinned tabs; without pinned tabs it sits at
+the top of the strip. A collapsed strip shows only the line.
+
 Zen import remains deferred. Essentials are implemented directly in the browser;
 they do not depend on an extension or a Zen profile.

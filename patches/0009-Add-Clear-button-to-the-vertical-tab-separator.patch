@@ -1,0 +1,907 @@
+From 097bc1825e48d12770145d8f36fb8b5e44e0a725 Mon Sep 17 00:00:00 2001
+From: Daniel Selinger <d.selinger@sourcy.io>
+Date: Mon, 16 Nov 2026 01:56:08 +0100
+Subject: [PATCH] Add Clear button to the vertical tab separator
+
+Like Zen, the line above unpinned tabs ends in a Clear button that closes
+the active workspace's unpinned tabs, keeping selected tabs, the active
+split and tabs playing or capturing media. The separator shows whenever
+unpinned tabs are shown, even without pinned tabs, and draws one physical
+pixel in a color shared with the line above the new tab button.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/brave_generated_resources.grd             |   2 +
+ browser/frankenbrowser/BUILD.gn               |   8 +
+ browser/frankenbrowser/clear_tabs.cc          |  80 +++++++++
+ browser/frankenbrowser/clear_tabs.h           |  24 +++
+ .../frankenbrowser/workspace_browsertest.cc   | 155 +++++++++++++++++-
+ browser/ui/BUILD.gn                           |   2 +
+ browser/ui/color/brave_color_id.h             |   1 +
+ browser/ui/tabs/brave_tab_color_mixer.cc      |   6 +
+ .../vertical_tab_strip_region_view.cc         |   2 +-
+ browser/ui/views/tabs/brave_tab_container.cc  |  77 +++++----
+ browser/ui/views/tabs/brave_tab_container.h   |   6 +-
+ .../tabs/brave_tab_strip_layout_helper.cc     |  32 ++--
+ .../tabs/brave_tab_strip_layout_helper.h      |   3 +-
+ .../ui/views/tabs/pinned_tabs_separator.cc    | 111 +++++++++++++
+ browser/ui/views/tabs/pinned_tabs_separator.h |  42 +++++
+ components/vector_icons/BUILD.gn              |   1 +
+ 16 files changed, 497 insertions(+), 55 deletions(-)
+ create mode 100644 browser/frankenbrowser/clear_tabs.cc
+ create mode 100644 browser/frankenbrowser/clear_tabs.h
+ create mode 100644 browser/ui/views/tabs/pinned_tabs_separator.cc
+ create mode 100644 browser/ui/views/tabs/pinned_tabs_separator.h
+
+diff --git a/app/brave_generated_resources.grd b/app/brave_generated_resources.grd
+index 1fd395c6bac..d06db93421e 100644
+--- a/app/brave_generated_resources.grd
++++ b/app/brave_generated_resources.grd
+@@ -254,6 +254,8 @@
+       <message name="IDS_FRANKEN_PINNED_ADDRESS_USE_CURRENT" desc="Context menu item that saves the page shown in a pinned tab or Essential as its address">Use current page as pinned address</message>
+       <message name="IDS_FRANKEN_ESSENTIAL_UNLOAD" desc="Workspace-local Essential app tile control">Unload page</message>
+       <message name="IDS_FRANKEN_PINNED_TAB_UNLOAD" desc="Context menu item that frees a pinned tab's page while keeping the tab">Unload page</message>
++      <message name="IDS_FRANKEN_CLEAR_TABS" desc="Label of the button on the line between pinned and unpinned vertical tabs that closes unpinned tabs">Clear</message>
++      <message name="IDS_FRANKEN_CLEAR_TABS_TOOLTIP" desc="Tooltip and accessible name of the button that closes unpinned tabs">Close unpinned tabs except the current tab and tabs playing media</message>
+       <message name="IDS_FRANKEN_ESSENTIAL_NAME" desc="Workspace-local Essential app tile control">Name</message>
+       <message name="IDS_FRANKEN_ESSENTIAL_URL" desc="Workspace-local Essential app tile control">Pinned address</message>
+       <message name="IDS_FRANKEN_ESSENTIAL_EDIT_HINT" desc="Workspace-local Essential app tile control">Enter a name and a web address starting with http:// or https://.</message>
+diff --git a/browser/frankenbrowser/BUILD.gn b/browser/frankenbrowser/BUILD.gn
+index b9d5582f2bc..96dcbec88b0 100644
+--- a/browser/frankenbrowser/BUILD.gn
++++ b/browser/frankenbrowser/BUILD.gn
+@@ -8,6 +8,8 @@ import("//testing/test.gni")
+ 
+ source_set("workspaces") {
+   sources = [
++    "clear_tabs.cc",
++    "clear_tabs.h",
+     "essentials.cc",
+     "essentials.h",
+     "pinned_address.cc",
+@@ -41,9 +43,11 @@ source_set("workspaces") {
+     "//chrome/browser/ui/browser_window",
+     "//chrome/browser/ui/navigator",
+     "//chrome/browser/ui/tab_contents",
++    "//chrome/browser/ui/tabs/alert:tab_alert",
+     "//chrome/browser/ui/tabs:tab_strip",
+     "//components/sessions",
+     "//components/sessions:session_id",
++    "//components/split_tabs",
+     "//components/tabs:public",
+     "//content/public/browser",
+     "//extensions/common",
+@@ -88,8 +92,10 @@ source_set("browser_tests") {
+     "//chrome/browser/ui:browser_window_header",
+     "//chrome/browser/ui:test_support",
+     "//chrome/browser/ui:browser_commands",
++    "//chrome/browser/ui:recently_audible_helper",
+     "//chrome/browser/ui/color:mixers",
+     "//chrome/browser/ui/extensions:test_support",
++    "//chrome/browser/ui/tabs/alert:tab_alert",
+     "//chrome/browser/ui/tabs:tab_menu",
+     "//chrome/browser/ui/tabs:tab_strip",
+     "//chrome/browser/ui/views/frame",
+@@ -110,6 +116,8 @@ source_set("browser_tests") {
+     "//ui/base",
+     "//ui/base/dragdrop/mojom",
+     "//ui/compositor",
++    "//ui/gfx/geometry",
++    "//ui/gfx/geometry:geometry_skia",
+     "//ui/color",
+     "//ui/menus",
+     "//ui/views:test_support",
+diff --git a/browser/frankenbrowser/clear_tabs.cc b/browser/frankenbrowser/clear_tabs.cc
+new file mode 100644
+index 00000000000..cd99e2f8b53
+--- /dev/null
++++ b/browser/frankenbrowser/clear_tabs.cc
+@@ -0,0 +1,80 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include "brave/browser/frankenbrowser/clear_tabs.h"
++
++#include <algorithm>
++#include <optional>
++
++#include "base/functional/bind.h"
++#include "base/logging.h"
++#include "brave/browser/frankenbrowser/workspace_tab_utils.h"
++#include "chrome/browser/ui/tabs/alert/tab_alert_controller.h"
++#include "chrome/browser/ui/tabs/tab_strip_model.h"
++#include "components/split_tabs/split_tab_id.h"
++#include "components/tabs/public/tab_alert.h"
++
++namespace frankenbrowser {
++namespace {
++
++bool IsPlayingOrCapturingMedia(const tabs::TabInterface& tab) {
++  const auto* alerts = tabs::TabAlertController::From(&tab);
++  if (!alerts) {
++    return false;
++  }
++  return std::ranges::any_of(alerts->GetAllActiveAlerts(),
++                             [](tabs::TabAlert alert) {
++                               switch (alert) {
++                                 case tabs::TabAlert::kAudioPlaying:
++                                 case tabs::TabAlert::kAudioMuting:
++                                 case tabs::TabAlert::kPipPlaying:
++                                 case tabs::TabAlert::kMediaRecording:
++                                 case tabs::TabAlert::kAudioRecording:
++                                 case tabs::TabAlert::kVideoRecording:
++                                 case tabs::TabAlert::kTabCapturing:
++                                 case tabs::TabAlert::kDesktopCapturing:
++                                   return true;
++                                 default:
++                                   return false;
++                               }
++                             });
++}
++
++}  // namespace
++
++std::vector<tabs::TabHandle> GetClearableTabs(const TabStripModel* model) {
++  std::vector<tabs::TabHandle> clearable;
++  if (!model) {
++    return clearable;
++  }
++  const auto* active = model->GetActiveTab();
++  const std::optional<split_tabs::SplitTabId> active_split =
++      active ? active->GetSplit() : std::nullopt;
++  for (int i = model->IndexOfFirstNonPinnedTab(); i < model->count(); ++i) {
++    auto* tab = model->GetTabAtIndex(i);
++    if (!IsWorkspaceTabVisible(model, i) || model->IsTabSelected(i) ||
++        (active_split && tab->GetSplit() == active_split) ||
++        IsPlayingOrCapturingMedia(*tab)) {
++      continue;
++    }
++    clearable.push_back(tab->GetHandle());
++  }
++  return clearable;
++}
++
++void ClearUnpinnedTabs(TabStripModel* model) {
++  auto targets = GetClearableTabs(model);
++  if (targets.empty()) {
++    return;
++  }
++  DVLOG(1) << "Clearing " << targets.size() << " unpinned tabs";
++  model->ExecuteCloseTabsCommand(
++      base::BindRepeating(
++          [](const std::vector<tabs::TabHandle>& targets) { return targets; },
++          std::move(targets)),
++      /*delete_groups=*/false);
++}
++
++}  // namespace frankenbrowser
+diff --git a/browser/frankenbrowser/clear_tabs.h b/browser/frankenbrowser/clear_tabs.h
+new file mode 100644
+index 00000000000..5e91b2d2a91
+--- /dev/null
++++ b/browser/frankenbrowser/clear_tabs.h
+@@ -0,0 +1,24 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#ifndef BRAVE_BROWSER_FRANKENBROWSER_CLEAR_TABS_H_
++#define BRAVE_BROWSER_FRANKENBROWSER_CLEAR_TABS_H_
++
++#include <vector>
++
++#include "components/tabs/public/tab_interface.h"
++
++class TabStripModel;
++
++namespace frankenbrowser {
++// The unpinned tabs of the active workspace that Clear closes. Selected tabs,
++// the active split and tabs playing, capturing or showing Picture-in-Picture
++// media stay open.
++std::vector<tabs::TabHandle> GetClearableTabs(const TabStripModel* model);
++// Closes the clearable tabs like Close Other Tabs does, so they can be
++// restored and closing a whole group asks first.
++void ClearUnpinnedTabs(TabStripModel* model);
++}  // namespace frankenbrowser
++#endif  // BRAVE_BROWSER_FRANKENBROWSER_CLEAR_TABS_H_
+diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
+index 6359ee7f0f4..b7c94f3dbd8 100644
+--- a/browser/frankenbrowser/workspace_browsertest.cc
++++ b/browser/frankenbrowser/workspace_browsertest.cc
+@@ -17,6 +17,7 @@
+ #include "base/test/scoped_feature_list.h"
+ #include "base/test/test_future.h"
+ #include "brave/app/brave_command_ids.h"
++#include "brave/browser/frankenbrowser/clear_tabs.h"
+ #include "brave/browser/frankenbrowser/essentials.h"
+ #include "brave/browser/frankenbrowser/pinned_address.h"
+ #include "brave/browser/frankenbrowser/workspace_color.h"
+@@ -32,7 +33,10 @@
+ #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_container_view.h"
+ #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h"
+ #include "brave/browser/ui/views/tabs/brave_tab.h"
++#include "brave/browser/ui/views/tabs/brave_tab_container.h"
++#include "brave/browser/ui/views/tabs/brave_tab_strip.h"
+ #include "brave/browser/ui/views/tabs/brave_tab_strip_layout_helper.h"
++#include "brave/browser/ui/views/tabs/pinned_tabs_separator.h"
+ #include "brave/browser/ui/views/workspaces/essentials_view.h"
+ #include "brave/browser/ui/views/workspaces/workspace_color_picker.h"
+ #include "brave/browser/ui/views/workspaces/workspace_icon_picker.h"
+@@ -63,6 +67,8 @@
+ #include "chrome/browser/ui/extensions/extension_action_test_helper.h"
+ #include "chrome/browser/ui/navigator/browser_navigator.h"
+ #include "chrome/browser/ui/navigator/browser_navigator_params.h"
++#include "chrome/browser/ui/recently_audible_helper.h"
++#include "chrome/browser/ui/tabs/alert/tab_alert_controller.h"
+ #include "chrome/browser/ui/tabs/tab_menu_model_delegate.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+@@ -76,6 +82,7 @@
+ #include "components/javascript_dialogs/app_modal_dialog_controller.h"
+ #include "components/javascript_dialogs/app_modal_dialog_view.h"
+ #include "components/prefs/pref_service.h"
++#include "components/tabs/public/tab_alert.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "content/public/browser/navigation_controller.h"
+ #include "content/public/browser/navigation_entry.h"
+@@ -105,11 +112,15 @@
+ #include "ui/events/event.h"
+ #include "ui/events/keycodes/keyboard_codes.h"
+ #include "ui/gfx/color_utils.h"
++#include "ui/gfx/geometry/rect_f.h"
++#include "ui/gfx/geometry/skia_conversions.h"
+ #include "ui/menus/simple_menu_model.h"
++#include "ui/views/controls/button/label_button.h"
+ #include "ui/views/controls/button/md_text_button.h"
+ #include "ui/views/focus/focus_manager.h"
+ #include "ui/views/test/button_test_api.h"
+ #include "ui/views/test/views_test_utils.h"
++#include "ui/views/view_utils.h"
+ 
+ #if BUILDFLAG(ENABLE_LOCAL_AI)
+ #include "base/task/cancelable_task_tracker.h"
+@@ -1223,7 +1234,10 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+     return !strip->IsAnimatingInTabStrip() &&
+            !tab->GetVisibleBounds().IsEmpty();
+   }));
+-  EXPECT_TRUE(tab->clip_path().isEmpty());
++  // Unpinned tabs are clipped below the separator; the clip must not cut into
++  // the first tab.
++  EXPECT_TRUE(gfx::SkRectToRectF(tab->clip_path().getBounds())
++                  .Contains(gfx::RectF(tab->GetLocalBounds())));
+ }
+ 
+ // Pins tabs in a second workspace behind hidden pinned tabs of the first, the
+@@ -1444,10 +1458,10 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+                                   tabs::kVerticalTabsSpacing +
+                                   tabs::kPinnedUnpinnedSeparatorHeight;
+ 
+-  // Without shown pinned tabs, unpinned tabs start at the top.
++  // Without shown pinned tabs, unpinned tabs start below the separator at the
++  // top.
+   settle();
+-  EXPECT_EQ(tab(plain_tab)->bounds().y(),
+-            tabs::kMarginForVerticalTabContainers);
++  EXPECT_EQ(tab(plain_tab)->bounds().y(), kUnpinnedOffset);
+   EXPECT_EQ(tab(work_unpinned)->height(), 0);
+ 
+   ASSERT_TRUE(service()->Activate(home));
+@@ -1781,5 +1795,138 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+   EXPECT_FALSE(address.has_query());
+ }
+ 
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       ClearKeepsSelectedMediaAndOtherWorkspaceTabs) {
++  auto* model = browser()->GetTabStripModel();
++  const auto home = service()->model().active()->id;
++  auto* pinned = OpenTab();
++  model->SetTabPinned(model->GetIndexOfWebContents(pinned), true);
++  auto* idle = OpenTab();
++  auto* audible = OpenTab();
++  auto* also_selected = OpenTab();
++  const auto work = service()->Create("Work");
++  ASSERT_TRUE(work);
++  ASSERT_TRUE(service()->Activate(*work));
++  OpenTab();
++  ASSERT_TRUE(service()->Activate(home));
++  auto* current = OpenTab();
++  model->SelectTabAt(model->GetIndexOfWebContents(also_selected));
++
++  auto* audible_tab = tabs::TabInterface::GetFromContents(audible);
++  RecentlyAudibleHelper::From(audible_tab)->SetCurrentlyAudibleForTesting();
++  ASSERT_TRUE(base::test::RunUntil([&] {
++    return std::ranges::contains(
++        tabs::TabAlertController::From(audible_tab)->GetAllActiveAlerts(),
++        tabs::TabAlert::kAudioPlaying);
++  }));
++
++  std::vector<content::WebContents*> kept = {pinned, audible, also_selected,
++                                             current};
++  for (int i = 0; i < model->count(); ++i) {
++    if (!IsWorkspaceTabVisible(model, i)) {
++      kept.push_back(model->GetWebContentsAt(i));
++    }
++  }
++  const auto clearable = GetClearableTabs(model);
++  ASSERT_EQ(static_cast<int>(clearable.size()),
++            model->count() - static_cast<int>(kept.size()));
++  EXPECT_TRUE(std::ranges::contains(
++      clearable, tabs::TabInterface::GetFromContents(idle)->GetHandle()));
++
++  ClearUnpinnedTabs(model);
++  ASSERT_TRUE(base::test::RunUntil(
++      [&] { return model->count() == static_cast<int>(kept.size()); }));
++  for (auto* contents : kept) {
++    EXPECT_NE(model->GetIndexOfWebContents(contents), TabStripModel::kNoTab);
++  }
++  // SelectTabAt() activated `also_selected`; `current` stays selected.
++  EXPECT_EQ(model->GetActiveWebContents(), also_selected);
++  EXPECT_TRUE(model->IsTabSelected(model->GetIndexOfWebContents(current)));
++  EXPECT_EQ(service()->model().active()->id, home);
++}
++
++IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
++                       SeparatorClearButtonClosesUnpinnedTabs) {
++  auto* prefs = browser()->GetProfile()->GetPrefs();
++  prefs->SetBoolean(brave_tabs::kVerticalTabsEnabled, true);
++  auto* model = browser()->GetTabStripModel();
++  auto* pinned = OpenTab();
++  model->SetTabPinned(model->GetIndexOfWebContents(pinned), true);
++  OpenTab();
++  auto* current = OpenTab();
++
++  auto* view = BraveBrowserView::GetBrowserViewForBrowser(browser());
++  auto* strip =
++      static_cast<BraveTabStrip*>(view->vertical_tab_strip_container_view()
++                                      ->vertical_tab_strip_region_view()
++                                      ->tab_strip());
++  auto* container = strip->GetBraveTabContainer();
++  auto settle = [&] {
++    ASSERT_TRUE(base::test::RunUntil([&] {
++      views::test::RunScheduledLayout(view);
++      return !strip->IsAnimatingInTabStrip();
++    }));
++  };
++  settle();
++  PinnedTabsSeparator* separator = nullptr;
++  for (views::View* child : container->children()) {
++    if (auto* candidate = views::AsViewClass<PinnedTabsSeparator>(child)) {
++      separator = candidate;
++    }
++  }
++  ASSERT_TRUE(separator);
++  ASSERT_TRUE(separator->GetVisible());
++  EXPECT_GE(
++      separator->y(),
++      strip->tab_at(model->GetIndexOfWebContents(pinned))->bounds().bottom());
++  EXPECT_LE(separator->bounds().bottom(),
++            strip->tab_at(model->IndexOfFirstNonPinnedTab())->y());
++  auto* clear = separator->clear_button();
++  ASSERT_TRUE(clear->GetVisible());
++
++  // The button, not the tab strip behind it, receives the click.
++  gfx::Point center = clear->GetLocalBounds().CenterPoint();
++  views::View::ConvertPointToTarget(clear, container, &center);
++  EXPECT_EQ(container->GetEventHandlerForPoint(center), clear);
++
++  views::test::ButtonTestApi(clear).NotifyClick(
++      ui::MouseEvent(ui::EventType::kMousePressed, gfx::PointF(), gfx::PointF(),
++                     base::TimeTicks::Now(), ui::EF_LEFT_MOUSE_BUTTON,
++                     ui::EF_LEFT_MOUSE_BUTTON));
++  ASSERT_TRUE(base::test::RunUntil([&] { return model->count() == 2; }));
++  EXPECT_EQ(model->GetIndexOfWebContents(pinned), 0);
++  EXPECT_EQ(model->GetActiveWebContents(), current);
++
++  // Without pinned tabs, the separator moves to the top of the strip.
++  model->SetTabPinned(model->GetIndexOfWebContents(pinned), false);
++  settle();
++  EXPECT_TRUE(separator->GetVisible());
++  EXPECT_EQ(separator->y(), tabs::kMarginForVerticalTabContainers);
++  EXPECT_GE(strip->tab_at(0)->y(), separator->bounds().bottom());
++  EXPECT_TRUE(clear->GetVisible());
++
++  // Only pinned tabs leave nothing to clear, so the separator hides and the
++  // strip ends right after them.
++  for (int i = 0; i < model->count(); ++i) {
++    model->SetTabPinned(i, true);
++  }
++  settle();
++  EXPECT_FALSE(separator->GetVisible());
++  EXPECT_EQ(container->GetPreferredSize().height(),
++            strip->tab_at(model->count() - 1)->bounds().bottom() +
++                tabs::kMarginForVerticalTabContainers);
++  model->SetTabPinned(model->GetIndexOfWebContents(current), false);
++  settle();
++  ASSERT_TRUE(separator->GetVisible());
++
++  // A collapsed strip keeps only the line.
++  prefs->SetBoolean(brave_tabs::kVerticalTabsCollapsed, true);
++  ASSERT_TRUE(base::test::RunUntil([&] {
++    views::test::RunScheduledLayout(view);
++    return !clear->GetVisible();
++  }));
++  EXPECT_TRUE(separator->GetVisible());
++}
++
+ }  // namespace
+ }  // namespace frankenbrowser
+diff --git a/browser/ui/BUILD.gn b/browser/ui/BUILD.gn
+index 84e94e7b345..d214fa20a89 100644
+--- a/browser/ui/BUILD.gn
++++ b/browser/ui/BUILD.gn
+@@ -805,6 +805,8 @@ source_set("ui") {
+       "views/tabs/dragging/dragging_tabs_session.h",
+       "views/tabs/dragging/tab_drag_controller.cc",
+       "views/tabs/dragging/tab_drag_controller.h",
++      "views/tabs/pinned_tabs_separator.cc",
++      "views/tabs/pinned_tabs_separator.h",
+       "views/tabs/shared_pinned_tab_dummy_view_views.cc",
+       "views/tabs/shared_pinned_tab_dummy_view_views.h",
+       "views/tabs/vertical_tab_utils.cc",
+diff --git a/browser/ui/color/brave_color_id.h b/browser/ui/color/brave_color_id.h
+index 3c6cd23d6ba..3d9e95a7c7d 100644
+--- a/browser/ui/color/brave_color_id.h
++++ b/browser/ui/color/brave_color_id.h
+@@ -107,6 +107,7 @@
+ // !is_android.
+ #define BRAVE_VERTICAL_TAB_COLOR_IDS                        \
+     E_CPONLY(kColorBraveVerticalTabSeparator)               \
++    E_CPONLY(kColorBraveVerticalTabSeparatorLine)           \
+     E_CPONLY(kColorBraveVerticalTabActiveBackground)        \
+     E_CPONLY(kColorBraveVerticalTabHoveredBackground)       \
+     E_CPONLY(kColorBraveVerticalTabInactiveBackground)      \
+diff --git a/browser/ui/tabs/brave_tab_color_mixer.cc b/browser/ui/tabs/brave_tab_color_mixer.cc
+index e7a808bb5e5..b419aa12ff8 100644
+--- a/browser/ui/tabs/brave_tab_color_mixer.cc
++++ b/browser/ui/tabs/brave_tab_color_mixer.cc
+@@ -355,6 +355,12 @@ void AddBraveTabThemeColorMixer(ui::ColorProvider* provider,
+                                 const ui::ColorProviderKey& key) {
+   AddBraveTabBaseColorMixer(provider, key);
+   AddSeedHueColorMixer(provider, key);
++  // The outline color is too faint for the lines that separate tab sections
++  // and the shortcut text too bright; settle halfway, after any seed tint.
++  auto& mixer = provider->AddPostprocessingMixer();
++  mixer[kColorBraveVerticalTabSeparatorLine] =
++      ui::AlphaBlend(kColorBraveVerticalTabNTBShortcutTextColor,
++                     kColorBraveVerticalTabSeparator, 0.5 * SK_AlphaOPAQUE);
+ }
+ 
+ void AddBraveTabPrivateThemeColorMixer(ui::ColorProvider* provider,
+diff --git a/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.cc b/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.cc
+index c3f1eb28b60..32655404a89 100644
+--- a/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.cc
++++ b/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.cc
+@@ -324,7 +324,7 @@ BraveVerticalTabStripRegionView::BraveVerticalTabStripRegionView(
+ 
+   separator_ = AddChildView(std::make_unique<views::View>());
+   separator_->SetBackground(
+-      views::CreateSolidBackground(kColorBraveVerticalTabSeparator));
++      views::CreateSolidBackground(kColorBraveVerticalTabSeparatorLine));
+   new_tab_button_ = AddChildView(std::make_unique<VerticalTabNewTabButton>(
+       base::BindRepeating(&TabStrip::NewTabButtonPressed,
+                           base::Unretained(original_region_view_->tab_strip_)),
+diff --git a/browser/ui/views/tabs/brave_tab_container.cc b/browser/ui/views/tabs/brave_tab_container.cc
+index 13bd52ee391..8011ffa5e7e 100644
+--- a/browser/ui/views/tabs/brave_tab_container.cc
++++ b/browser/ui/views/tabs/brave_tab_container.cc
+@@ -19,6 +19,7 @@
+ #include "base/feature_list.h"
+ #include "base/notimplemented.h"
+ #include "base/task/sequenced_task_runner.h"
++#include "brave/browser/frankenbrowser/clear_tabs.h"
+ #include "brave/browser/frankenbrowser/essentials.h"
+ #include "brave/browser/frankenbrowser/workspace_navigation.h"
+ #include "brave/browser/frankenbrowser/workspace_service_factory.h"
+@@ -33,6 +34,7 @@
+ #include "brave/browser/ui/views/tabs/brave_tab_group_header.h"
+ #include "brave/browser/ui/views/tabs/brave_tab_strip.h"
+ #include "brave/browser/ui/views/tabs/brave_tab_strip_layout_helper.h"
++#include "brave/browser/ui/views/tabs/pinned_tabs_separator.h"
+ #include "brave/components/frankenbrowser/workspaces/workspace_service.h"
+ #include "brave/ui/color/nala/nala_color_id.h"
+ #include "cc/paint/paint_flags.h"
+@@ -63,6 +65,7 @@
+ #include "ui/gfx/scoped_canvas.h"
+ #include "ui/gfx/skbitmap_operations.h"
+ #include "ui/views/background.h"
++#include "ui/views/controls/button/label_button.h"
+ #include "ui/views/style/platform_style.h"
+ #include "ui/views/view_utils.h"
+ 
+@@ -157,9 +160,9 @@ BraveTabContainer::BraveTabContainer(
+                           base::Unretained(this)));
+ 
+   // Create separator view between pinned and unpinned tabs
+-  separator_ = AddChildView(std::make_unique<views::View>());
+-  separator_->SetBackground(
+-      views::CreateSolidBackground(kColorBraveVerticalTabSeparator));
++  separator_ =
++      AddChildView(std::make_unique<PinnedTabsSeparator>(base::BindRepeating(
++          &BraveTabContainer::ClearUnpinnedTabs, base::Unretained(this))));
+ 
+   // Create scroll bar
+   scroll_bar_ = AddChildView(views::PlatformStyle::CreateScrollBar(
+@@ -1040,6 +1043,15 @@ views::View* BraveTabContainer::TargetForRect(views::View* root,
+     return TabContainer::TargetForRect(root, rect);
+   }
+ 
++  if (auto* clear = separator_->clear_button();
++      separator_->GetVisible() && clear->GetVisible()) {
++    const gfx::Rect rect_in_clear_coords =
++        views::View::ConvertRectToTarget(this, clear, rect);
++    if (clear->GetLocalBounds().Intersects(rect_in_clear_coords)) {
++      return clear;
++    }
++  }
++
+   if (scroll_bar_ && scroll_bar_->GetVisible() &&
+       scroll_bar_->bounds().Intersects(rect)) {
+     gfx::Rect rect_in_scroll_bar_coords =
+@@ -1539,25 +1551,19 @@ int BraveTabContainer::GetPinnedTabsAreaBottom() const {
+          IsHiddenByWorkspaces(GetTabAtModelIndex(last_shown_pinned))) {
+     --last_shown_pinned;
+   }
+-  if (last_shown_pinned < 0) {
+-    return 0;
+-  }
+ 
+   // Note that we should use ideal bounds instead of current bounds of the
+   // last pinned tab because the pinned tab could be being dragged over
+-  // unpinned tab area.
+-  int bottom = GetIdealBounds(last_shown_pinned).bottom() +
+-               tabs::kMarginForVerticalTabContainers;  // spacing after the last
+-                                                       // pinned tab
++  // unpinned tab area. Without shown pinned tabs, the separator starts at the
++  // top margin.
++  const int pinned_bottom =
++      last_shown_pinned < 0 ? 0 : GetIdealBounds(last_shown_pinned).bottom();
+ 
+-  // Add separator height if we have both pinned and unpinned tabs
+-  if (pinned_tab_count < GetTabCount()) {
+-    // Note that we don't add spacing after the separator as unpinned tabs will
+-    // be laid out with spacing regardless of the separator.
+-    bottom += tabs::kPinnedUnpinnedSeparatorHeight;
+-  }
+-
+-  return bottom;
++  // The separator precedes shown unpinned tabs. Note that we don't add
++  // spacing after it as unpinned tabs will be laid out with spacing
++  // regardless of the separator.
++  return pinned_bottom + tabs::kMarginForVerticalTabContainers +
++         (HasShownUnpinnedTabs() ? tabs::kPinnedUnpinnedSeparatorHeight : 0);
+ }
+ 
+ int BraveTabContainer::GetPinnedTabsAreaBoundary() const {
+@@ -1965,26 +1971,13 @@ void BraveTabContainer::UpdatePinnedUnpinnedSeparator() {
+     return;
+   }
+ 
+-  const int pinned_tab_count = layout_helper_->GetPinnedTabCount();
+-  const int total_tab_count = GetTabCount();
+-  // Tabs hidden by workspaces (Essentials, other workspaces) do not count.
+-  auto any_shown = [this](int begin, int end) {
+-    for (int i = begin; i < end; ++i) {
+-      if (!IsHiddenByWorkspaces(GetTabAtModelIndex(i))) {
+-        return true;
+-      }
+-    }
+-    return false;
+-  };
+-
+-  // Only show separator if we have both pinned and unpinned tabs
+-  if (!any_shown(0, pinned_tab_count) ||
+-      !any_shown(pinned_tab_count, total_tab_count)) {
++  // Like Zen, show the separator and its Clear button whenever unpinned tabs
++  // are shown, even without pinned tabs.
++  if (!HasShownUnpinnedTabs()) {
+     separator_->SetVisible(false);
+     return;
+   }
+ 
+-  // Position separator between pinned and unpinned tabs
+   // GetPinnedTabsAreaBottom() gives the start of unpinned tabs.
+   const int separator_y =
+       GetPinnedTabsAreaBottom() - tabs::kPinnedUnpinnedSeparatorHeight;
+@@ -1996,6 +1989,22 @@ void BraveTabContainer::UpdatePinnedUnpinnedSeparator() {
+   separator_->SetVisible(true);
+ }
+ 
++bool BraveTabContainer::HasShownUnpinnedTabs() const {
++  // Tabs hidden by workspaces (Essentials, other workspaces) do not count.
++  for (int i = layout_helper_->GetPinnedTabCount(); i < GetTabCount(); ++i) {
++    if (!IsHiddenByWorkspaces(GetTabAtModelIndex(i))) {
++      return true;
++    }
++  }
++  return false;
++}
++
++void BraveTabContainer::ClearUnpinnedTabs() {
++  if (auto* browser = tab_slot_controller_->GetBrowserWindowInterface()) {
++    frankenbrowser::ClearUnpinnedTabs(browser->GetTabStripModel());
++  }
++}
++
+ void BraveTabContainer::OnTreeTabsEnabledChanged() {
+   CHECK(base::FeatureList::IsEnabled(tabs::kBraveTreeTab));
+ 
+diff --git a/browser/ui/views/tabs/brave_tab_container.h b/browser/ui/views/tabs/brave_tab_container.h
+index be583182208..ad913b52b65 100644
+--- a/browser/ui/views/tabs/brave_tab_container.h
++++ b/browser/ui/views/tabs/brave_tab_container.h
+@@ -30,6 +30,7 @@ class ScrollView;
+ }  // namespace views
+ 
+ class BraveVerticalTabStripRegionView;
++class PinnedTabsSeparator;
+ 
+ class BraveTabContainer : public TabContainer,
+                           public views::ScrollBarController {
+@@ -306,6 +307,9 @@ class BraveTabContainer : public TabContainer,
+   // Updates the separator visibility and position between pinned and unpinned
+   // tabs.
+   void UpdatePinnedUnpinnedSeparator();
++  bool HasShownUnpinnedTabs() const;
++  // Closes unpinned tabs from the separator's Clear button.
++  void ClearUnpinnedTabs();
+ 
+   // Checks if the vertical tabs should be shown
+   bool ShouldShowVerticalTabs() const;
+@@ -379,7 +383,7 @@ class BraveTabContainer : public TabContainer,
+   base::RepeatingClosureList horizontal_scroll_offset_changed_callbacks_;
+ 
+   // Separator view between pinned and unpinned tabs
+-  raw_ptr<views::View> separator_ = nullptr;
++  raw_ptr<PinnedTabsSeparator> separator_ = nullptr;
+ 
+   base::WeakPtrFactory<BraveTabContainer> weak_factory_{this};
+ };
+diff --git a/browser/ui/views/tabs/brave_tab_strip_layout_helper.cc b/browser/ui/views/tabs/brave_tab_strip_layout_helper.cc
+index 44d9c9fc66e..5213c62d995 100644
+--- a/browser/ui/views/tabs/brave_tab_strip_layout_helper.cc
++++ b/browser/ui/views/tabs/brave_tab_strip_layout_helper.cc
+@@ -71,29 +71,33 @@ void CalculateVerticalLayout(const std::vector<TabWidthConstraints>& tabs,
+   }
+ 
+   int start = kMarginForVerticalTabContainers;  // margin before the first tab
+-  bool consider_separator_bounds = false;
+-  if (result->empty()) {
+-    // We still can have pinned tabs. If we have pinend tabs,
+-    // we should layout unpinned tabs after separator.
+-    consider_separator_bounds =
+-        std::ranges::any_of(tabs, [](const TabWidthConstraints& tab) {
+-          return tab.state().pinned() == TabPinned::kPinned &&
+-                 tab.state().open() == TabOpen::kOpen;
+-        });
+-  } else {
++  // Shown unpinned tabs always follow the separator, which carries the Clear
++  // button even without shown pinned tabs. Without them, the separator is
++  // hidden and takes no space.
++  const bool has_shown_unpinned =
++      std::any_of(tabs.begin() + result->size(), tabs.end(),
++                  [](const TabWidthConstraints& tab) {
++                    return tab.state().pinned() != TabPinned::kPinned &&
++                           tab.state().open() == TabOpen::kOpen;
++                  });
++  bool consider_separator_bounds = result->empty() && has_shown_unpinned;
++  if (!result->empty()) {
+     // This means pinned tabs are already laid out in grid. So start from the
+     // bottom of the last shown pinned tab and add spacing and separator
+     // height. Closed or hidden pinned tabs keep a placeholder at the next grid
+-    // position, which can be a new row, so they must not count.
++    // position, which can be a new row, so they must not count. Without shown
++    // pinned tabs, the separator starts at the top margin.
+     int pinned_bottom = 0;
+     for (size_t i = 0; i < result->size(); ++i) {
+       if (tabs[i].state().open() == TabOpen::kOpen) {
+         pinned_bottom = std::max(pinned_bottom, (*result)[i].bottom());
+       }
+     }
+-    start += pinned_bottom +
+-             kVerticalTabsSpacing /* spacing after the last pinned tab */ +
+-             kPinnedUnpinnedSeparatorHeight;
++    start += pinned_bottom;
++    if (has_shown_unpinned) {
++      start += kVerticalTabsSpacing /* spacing after the last pinned tab */ +
++               kPinnedUnpinnedSeparatorHeight;
++    }
+   }
+ 
+   gfx::Rect rect;
+diff --git a/browser/ui/views/tabs/brave_tab_strip_layout_helper.h b/browser/ui/views/tabs/brave_tab_strip_layout_helper.h
+index 0d91cdac1f9..7b917c1be2a 100644
+--- a/browser/ui/views/tabs/brave_tab_strip_layout_helper.h
++++ b/browser/ui/views/tabs/brave_tab_strip_layout_helper.h
+@@ -33,7 +33,8 @@ inline constexpr int kVerticalTabHeight = 32;
+ inline constexpr int kVerticalTabMinWidth = kVerticalTabHeight;
+ inline constexpr int kVerticalTabsSpacing = 4;
+ inline constexpr int kMarginForVerticalTabContainers = kVerticalTabsSpacing;
+-inline constexpr int kPinnedUnpinnedSeparatorHeight = 1;
++// Tall enough for the Clear button drawn on the separator line.
++inline constexpr int kPinnedUnpinnedSeparatorHeight = 16;
+ 
+ // The base offset per level for vertical tabs in tree tabs
+ inline constexpr int kBaseOffsetPerLevel = 20;
+diff --git a/browser/ui/views/tabs/pinned_tabs_separator.cc b/browser/ui/views/tabs/pinned_tabs_separator.cc
+new file mode 100644
+index 00000000000..1d75905cac5
+--- /dev/null
++++ b/browser/ui/views/tabs/pinned_tabs_separator.cc
+@@ -0,0 +1,111 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#include "brave/browser/ui/views/tabs/pinned_tabs_separator.h"
++
++#include <cmath>
++#include <memory>
++#include <utility>
++
++#include "brave/browser/ui/color/brave_color_id.h"
++#include "brave/components/vector_icons/vector_icons.h"
++#include "brave/grit/brave_generated_resources.h"
++#include "ui/base/l10n/l10n_util.h"
++#include "ui/base/metadata/metadata_impl_macros.h"
++#include "ui/base/models/image_model.h"
++#include "ui/color/color_provider.h"
++#include "ui/gfx/canvas.h"
++#include "ui/gfx/scoped_canvas.h"
++#include "ui/views/accessibility/view_accessibility.h"
++#include "ui/views/animation/ink_drop.h"
++#include "ui/views/border.h"
++#include "ui/views/controls/button/label_button.h"
++#include "ui/views/style/typography.h"
++#include "ui/views/style/typography_provider.h"
++
++namespace {
++
++constexpr int kIconSize = 12;
++constexpr int kLineToButtonGap = 4;
++// Matches the new tab button's label.
++constexpr int kClearFontSize = 12;
++// Below this, the line alone fits a collapsed vertical tab strip better.
++constexpr int kMinLineWidth = 48;
++
++// Uses the new tab button's label font instead of the button font.
++class ClearButton : public views::LabelButton {
++  METADATA_HEADER(ClearButton, views::LabelButton)
++
++ public:
++  explicit ClearButton(PressedCallback callback)
++      : LabelButton(std::move(callback),
++                    l10n_util::GetStringUTF16(IDS_FRANKEN_CLEAR_TABS)) {
++    const gfx::FontList& font = views::TypographyProvider::Get().GetFont(
++        views::style::CONTEXT_LABEL, views::style::STYLE_PRIMARY);
++    label()->SetFontList(
++        font.DeriveWithSizeDelta(kClearFontSize - font.GetFontSize()));
++  }
++};
++
++BEGIN_METADATA(ClearButton)
++END_METADATA
++
++}  // namespace
++
++PinnedTabsSeparator::PinnedTabsSeparator(
++    views::Button::PressedCallback clear_callback) {
++  auto button = std::make_unique<ClearButton>(std::move(clear_callback));
++  button->SetTooltipText(
++      l10n_util::GetStringUTF16(IDS_FRANKEN_CLEAR_TABS_TOOLTIP));
++  button->GetViewAccessibility().SetName(
++      l10n_util::GetStringUTF16(IDS_FRANKEN_CLEAR_TABS_TOOLTIP));
++  // Keep the button out of the tab strip's keyboard focus order.
++  button->SetFocusBehavior(FocusBehavior::NEVER);
++  views::InkDrop::Get(button.get())
++      ->SetMode(views::InkDropHost::InkDropMode::OFF);
++  button->SetBorder(views::CreateEmptyBorder(gfx::Insets()));
++  button->SetImageLabelSpacing(2);
++  // Same colors as the new tab button's label and icon.
++  button->SetEnabledTextColors(kColorBraveVerticalTabNTBTextColor);
++  button->SetImageModel(views::Button::STATE_NORMAL,
++                        ui::ImageModel::FromVectorIcon(
++                            kLeoArrowSmallDownIcon,
++                            kColorBraveVerticalTabNTBIconColor, kIconSize));
++  clear_button_ = AddChildView(std::move(button));
++}
++
++PinnedTabsSeparator::~PinnedTabsSeparator() = default;
++
++void PinnedTabsSeparator::OnBoundsChanged(const gfx::Rect& previous_bounds) {
++  UpdateClearButton();
++}
++
++// The tab container positions this view without laying out its children.
++void PinnedTabsSeparator::UpdateClearButton() {
++  const gfx::Size button_size = clear_button_->GetPreferredSize();
++  const bool fits =
++      width() - button_size.width() - kLineToButtonGap >= kMinLineWidth;
++  clear_button_->SetVisible(fits);
++  clear_button_->SetBounds(width() - button_size.width(), 0,
++                           button_size.width(), height());
++  SchedulePaint();
++}
++
++void PinnedTabsSeparator::OnPaint(gfx::Canvas* canvas) {
++  const int line_end = clear_button_->GetVisible()
++                           ? clear_button_->x() - kLineToButtonGap
++                           : width();
++  // One physical pixel at any scale. A one DIP line can cover two pixels at
++  // fractional scales and look thicker than the line above the new tab button.
++  gfx::ScopedCanvas scoped_canvas(canvas);
++  const float dsf = canvas->UndoDeviceScaleFactor();
++  canvas->FillRect(
++      gfx::Rect(0, std::floor(height() * dsf / 2), std::round(line_end * dsf),
++                1),
++      GetColorProvider()->GetColor(kColorBraveVerticalTabSeparatorLine));
++}
++
++BEGIN_METADATA(PinnedTabsSeparator)
++END_METADATA
+diff --git a/browser/ui/views/tabs/pinned_tabs_separator.h b/browser/ui/views/tabs/pinned_tabs_separator.h
+new file mode 100644
+index 00000000000..96610938737
+--- /dev/null
++++ b/browser/ui/views/tabs/pinned_tabs_separator.h
+@@ -0,0 +1,42 @@
++// Copyright (c) 2026 Frankenbrowser contributors.
++// This Source Code Form is subject to the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#ifndef BRAVE_BROWSER_UI_VIEWS_TABS_PINNED_TABS_SEPARATOR_H_
++#define BRAVE_BROWSER_UI_VIEWS_TABS_PINNED_TABS_SEPARATOR_H_
++
++#include "base/memory/raw_ptr.h"
++#include "ui/base/metadata/metadata_header_macros.h"
++#include "ui/views/controls/button/button.h"
++#include "ui/views/view.h"
++
++namespace views {
++class LabelButton;
++}
++
++// The line between pinned and unpinned vertical tabs, ending in a Clear button
++// that closes unpinned tabs. The line alone remains when the strip is too
++// narrow for the button.
++class PinnedTabsSeparator : public views::View {
++  METADATA_HEADER(PinnedTabsSeparator, views::View)
++
++ public:
++  explicit PinnedTabsSeparator(views::Button::PressedCallback clear_callback);
++  PinnedTabsSeparator(const PinnedTabsSeparator&) = delete;
++  PinnedTabsSeparator& operator=(const PinnedTabsSeparator&) = delete;
++  ~PinnedTabsSeparator() override;
++
++  views::LabelButton* clear_button() { return clear_button_; }
++
++  // views::View:
++  void OnBoundsChanged(const gfx::Rect& previous_bounds) override;
++  void OnPaint(gfx::Canvas* canvas) override;
++
++ private:
++  void UpdateClearButton();
++
++  raw_ptr<views::LabelButton> clear_button_ = nullptr;
++};
++
++#endif  // BRAVE_BROWSER_UI_VIEWS_TABS_PINNED_TABS_SEPARATOR_H_
+diff --git a/components/vector_icons/BUILD.gn b/components/vector_icons/BUILD.gn
+index 1cb931d49dc..e8ee11ec1c9 100644
+--- a/components/vector_icons/BUILD.gn
++++ b/components/vector_icons/BUILD.gn
+@@ -22,6 +22,7 @@ aggregate_vector_icons("brave_components_vector_icons") {
+   # `arrow-right.svg` becomes `leo_arrow_right.icon`
+   leo_icons = [
+     "leo_arrow_right.icon",
++    "leo_arrow_small_down.icon",
+     "leo_arrow_small_right.icon",
+     "leo_bookmark_added.icon",
+     "leo_brave_icon_monochrome.icon",
+-- 
+2.56.0
+

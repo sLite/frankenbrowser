@@ -38,6 +38,12 @@ The broader Zen interface remains ahead.
   unpinning; tabs pinned before this change adopt their restored page.
   Unload page discards a pinned tab's page while keeping the tab; an active
   tab first hands selection to the nearest tab of its workspace.
+- The vertical pinned/unpinned separator shows whenever unpinned tabs do, even
+  without pinned tabs, and ends in a Zen-style Clear button. It closes the
+  active workspace's unpinned tabs as a restorable bulk close and keeps selected
+  tabs, the active split and tabs playing audio, in Picture-in-Picture or
+  capturing media. A collapsed strip shows only the line, which is one physical
+  pixel and shares a mid-contrast color with the line above the new tab button.
 - The vertical tab bar has a fixed, centered bottom workspace switcher with
   selectable icons and an active highlight. Hovering an icon shows the full workspace name
   and its numbered shortcut; accessible names carry the same information.
@@ -176,6 +182,9 @@ Passed:
   workspace. A tab bound to an Essential leaves an overflowing strip at once,
   and Unload page keeps a pinned tab while discarding its page. Hidden pinned
   tabs leave no gap above unpinned tabs at any strip width.
+  Clear checks cover kept selected, audible and other-workspace tabs, the
+  separator's placement with and without pinned or unpinned tabs, hit testing,
+  a button click and a collapsed strip.
   Extension checks cover the public update endpoint in a build without Brave
   service credentials and a real installed test extension's native popup.
   Keyless-service checks cover skipped Brave-hosted component registration,
