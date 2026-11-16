@@ -24,7 +24,7 @@
     "chromium": {
       "version": "158.0.8127.37",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized for brave-core master 3a1441b; the 7-patch production baseline passed policy, service, container and native browser suites in production Release mode with browser/V8 PGO and ThinLTO; published RPM 1.102.8-11 passed a real upgrade from release 10 and sandboxed installed-browser smoke checks, with remote package content verified; implementation ed3628170e2b1ad49d3789ced61ddb8b793f4aba; the current 8-patch implementation adds a new Settings tab on every application-menu click and passed the component browser suite (61 reported tests, 68 launcher runs including restart setup); no RPM has been built for this change",
+      "status": "source, DEPS and pinned toolchains synchronized for brave-core master 3a1441b; the 7-patch production baseline passed policy, service, container and native browser suites in production Release mode with browser/V8 PGO and ThinLTO; published RPM 1.102.8-11 passed a real upgrade from release 10 and sandboxed installed-browser smoke checks, with remote package content verified; implementation ed3628170e2b1ad49d3789ced61ddb8b793f4aba; the current 8-patch implementation adds a new Settings tab on every application-menu click and passed the component browser suite (61 reported tests, 68 launcher runs including restart setup); RPM 1.102.8-12 passed production Release policy, service, container and browser suites (60 reported browser tests), an upgrade from release 11 and sandboxed installed-browser smoke checks; built locally, not published",
       "revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4"
     },
     "firefox": {
