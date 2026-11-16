@@ -24,7 +24,7 @@
     "chromium": {
       "version": "158.0.8127.37",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized for brave-core master 3a1441b; the 7-patch implementation passed policy, service, container and native browser suites in production Release mode with browser/V8 PGO and ThinLTO; published RPM 1.102.8-11 passed a real upgrade from release 10 and sandboxed installed-browser smoke checks, with remote package content verified; implementation ed3628170e2b1ad49d3789ced61ddb8b793f4aba",
+      "status": "source, DEPS and pinned toolchains synchronized for brave-core master 3a1441b; the 7-patch production baseline passed policy, service, container and native browser suites in production Release mode with browser/V8 PGO and ThinLTO; published RPM 1.102.8-11 passed a real upgrade from release 10 and sandboxed installed-browser smoke checks, with remote package content verified; implementation ed3628170e2b1ad49d3789ced61ddb8b793f4aba; the current 8-patch implementation adds a new Settings tab on every application-menu click and passed the component browser suite (61 reported tests, 68 launcher runs including restart setup); no RPM has been built for this change",
       "revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4"
     },
     "firefox": {
@@ -36,8 +36,8 @@
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "ed3628170e2b1ad49d3789ced61ddb8b793f4aba",
-    "tree": "8d8e52c6ace53cf27277b5879cc64867733755c1",
+    "revision": "c161dfa8062b94ff40323b14e6caebbbfefa5f07",
+    "tree": "26018660ad2d54ad1643e008bc93cb26b03f4a80",
     "patches": [
       "patches/0001-Add-Linux-packaging-branding-and-launcher-for-Frankenbrowser.patch",
       "patches/0002-Use-Chromium-services-in-builds-without-Brave-credentials.patch",
@@ -45,7 +45,8 @@
       "patches/0004-Add-isolated-workspaces-to-the-browser.patch",
       "patches/0005-Copy-the-current-tab-URL-with-Ctrl-Shift-C.patch",
       "patches/0006-Use-Frankenbrowser-desktop-IDs-for-default-browser-integration.patch",
-      "patches/0007-Allow-optimized-releases-without-private-Brave-service-keys.patch"
+      "patches/0007-Allow-optimized-releases-without-private-Brave-service-keys.patch",
+      "patches/0008-Open-Settings-from-the-menu-in-a-new-workspace-tab.patch"
     ],
     "feature": "FrankenbrowserWorkspaces"
   }

@@ -167,6 +167,10 @@ replaces the DevTools element-inspector binding on Linux and Windows. Use **F12*
 or **Ctrl+Shift+I** to open DevTools, then select its element picker if needed.
 The shortcut also works in private windows and after switching workspaces.
 
+The application menu's **Settings** entry opens a new Settings tab in the
+current workspace on every click. Existing Settings tabs can remain open;
+they edit the same browser preferences.
+
 Press Ctrl+1 through Ctrl+9 to select the first through ninth ready workspace.
 These shortcuts replace numbered tab selection while isolated workspaces are
 enabled. If that workspace position does not exist, nothing changes. Ctrl+9
