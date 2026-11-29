@@ -1,7 +1,7 @@
-From 7c8d5817f7abca566da26e6afef7fa19b59b1dab Mon Sep 17 00:00:00 2001
+From 8d8e3c0f14b352f4f9b8aa66dbfc56759f208f25 Mon Sep 17 00:00:00 2001
 From: Armin Walland <armin@wal.land>
 Date: Sun, 15 Nov 2026 23:02:33 +0100
-Subject: [PATCH 6/7] Use Frankenbrowser desktop IDs for default browser
+Subject: [PATCH 6/9] Use Frankenbrowser desktop IDs for default browser
  integration
 
 ---
@@ -13,7 +13,7 @@ Subject: [PATCH 6/7] Use Frankenbrowser desktop IDs for default browser
  create mode 100644 browser/frankenbrowser/default_browser_browsertest.cc
 
 diff --git a/browser/frankenbrowser/BUILD.gn b/browser/frankenbrowser/BUILD.gn
-index 3e37fc2df..b9d5582f2 100644
+index 3e37fc2dfa3..b9d5582f2bc 100644
 --- a/browser/frankenbrowser/BUILD.gn
 +++ b/browser/frankenbrowser/BUILD.gn
 @@ -114,6 +114,10 @@ source_set("browser_tests") {
@@ -29,7 +29,7 @@ index 3e37fc2df..b9d5582f2 100644
      deps += [
 diff --git a/browser/frankenbrowser/default_browser_browsertest.cc b/browser/frankenbrowser/default_browser_browsertest.cc
 new file mode 100644
-index 000000000..9bb827c35
+index 00000000000..9bb827c3574
 --- /dev/null
 +++ b/browser/frankenbrowser/default_browser_browsertest.cc
 @@ -0,0 +1,129 @@
@@ -163,7 +163,7 @@ index 000000000..9bb827c35
 +}  // namespace
 +#endif  // !BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
 diff --git a/chromium_src/chrome/browser/shell_integration_linux.cc b/chromium_src/chrome/browser/shell_integration_linux.cc
-index a10bb065c..58fb3477d 100644
+index a10bb065cbf..58fb3477dbb 100644
 --- a/chromium_src/chrome/browser/shell_integration_linux.cc
 +++ b/chromium_src/chrome/browser/shell_integration_linux.cc
 @@ -29,7 +29,11 @@ bool IsAnyBraveBrowserDefaultBrowser() {
@@ -180,7 +180,7 @@ index a10bb065c..58fb3477d 100644
  }
  
 diff --git a/chromium_src/chrome/common/channel_info_posix.cc b/chromium_src/chrome/common/channel_info_posix.cc
-index b7d0f446c..4897eff3f 100644
+index b7d0f446ce4..4897eff3f31 100644
 --- a/chromium_src/chrome/common/channel_info_posix.cc
 +++ b/chromium_src/chrome/common/channel_info_posix.cc
 @@ -55,6 +55,25 @@ std::string GetChannelSuffixForExtraFlagsEnvVarName() {

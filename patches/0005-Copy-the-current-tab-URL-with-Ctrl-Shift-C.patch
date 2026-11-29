@@ -1,7 +1,7 @@
-From 029ee25b1104d405796ca3cdaf80d0e944cec622 Mon Sep 17 00:00:00 2001
+From 1db7a612c92eb3dffc5ba875ffb59c99817c494c Mon Sep 17 00:00:00 2001
 From: Armin Walland <armin@wal.land>
 Date: Sun, 15 Nov 2026 20:04:04 +0100
-Subject: [PATCH 5/7] Copy the current tab URL with Ctrl+Shift+C
+Subject: [PATCH 5/9] Copy the current tab URL with Ctrl+Shift+C
 
 ---
  browser/frankenbrowser/BUILD.gn               |  12 ++
@@ -12,7 +12,7 @@ Subject: [PATCH 5/7] Copy the current tab URL with Ctrl+Shift+C
  create mode 100644 browser/frankenbrowser/keyboard_shortcuts_browsertest.cc
 
 diff --git a/browser/frankenbrowser/BUILD.gn b/browser/frankenbrowser/BUILD.gn
-index b268afc73..3e37fc2df 100644
+index b268afc739a..3e37fc2dfa3 100644
 --- a/browser/frankenbrowser/BUILD.gn
 +++ b/browser/frankenbrowser/BUILD.gn
 @@ -60,6 +60,7 @@ source_set("browser_tests") {
@@ -51,7 +51,7 @@ index b268afc73..3e37fc2df 100644
        "//brave/browser/history_embeddings:open_tab_search",
 diff --git a/browser/frankenbrowser/keyboard_shortcuts_browsertest.cc b/browser/frankenbrowser/keyboard_shortcuts_browsertest.cc
 new file mode 100644
-index 000000000..3e5894a45
+index 00000000000..3e5894a452e
 --- /dev/null
 +++ b/browser/frankenbrowser/keyboard_shortcuts_browsertest.cc
 @@ -0,0 +1,152 @@
@@ -208,7 +208,7 @@ index 000000000..3e5894a45
 +}  // namespace
 +#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
 diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
-index c716b286d..cb1320571 100644
+index 442b034cf70..b1969d4195e 100644
 --- a/browser/frankenbrowser/workspace_browsertest.cc
 +++ b/browser/frankenbrowser/workspace_browsertest.cc
 @@ -12,6 +12,7 @@
@@ -265,7 +265,7 @@ index c716b286d..cb1320571 100644
                         NumberedAcceleratorsFollowWorkspaceOrder) {
    const auto home = service()->model().active()->id;
 diff --git a/chromium_src/chrome/browser/ui/accelerator_table.cc b/chromium_src/chrome/browser/ui/accelerator_table.cc
-index 60e132402..344c18898 100644
+index 60e13240238..344c18898db 100644
 --- a/chromium_src/chrome/browser/ui/accelerator_table.cc
 +++ b/chromium_src/chrome/browser/ui/accelerator_table.cc
 @@ -14,6 +14,10 @@

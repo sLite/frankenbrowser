@@ -14,7 +14,7 @@
     "timeoutSeconds": 60
   },
   "prompt_file": "automation/weekly-brave-upgrade.prompt.md",
-  "prompt_sha256": "e65eab6369fddb3d04d521d1c6c7fe758a046a532b3f03b4c75eb238daea7f97",
+  "prompt_sha256": "38a36303d7ce8040a45d0d334648b0ce44950b4ae91e42a7e3319adf73093f21",
   "runbook": "docs/upstream-upgrades.md",
   "publication": {
     "registry": "Gitea RPM",

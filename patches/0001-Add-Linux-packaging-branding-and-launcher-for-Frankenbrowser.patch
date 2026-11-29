@@ -1,7 +1,7 @@
-From 6867aa75bd7245662ed5f1a885ec4e635b3a4eae Mon Sep 17 00:00:00 2001
+From 2ef40b19ccb077c79125df0c141712ee13dc890a Mon Sep 17 00:00:00 2001
 From: Armin Walland <armin@wal.land>
 Date: Sun, 15 Nov 2026 12:05:05 +0100
-Subject: [PATCH 1/7] Add Linux packaging, branding and launcher for
+Subject: [PATCH 1/9] Add Linux packaging, branding and launcher for
  Frankenbrowser
 
 Name the executable and package frankenbrowser, give RPMs their own
@@ -22,14 +22,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../installer/linux/common/installer.py       | 66 +++++++++++++++++++
  .../chrome/installer/linux/common/wrapper     | 47 +++++++++++++
  installer/linux/sources.gni                   |  7 +-
- patches/chrome-installer-linux-BUILD.gn.patch | 54 ++++++++++-----
+ patches/chrome-installer-linux-BUILD.gn.patch | 14 ++--
  .../chrome-installer-linux-rpm-build.py.patch |  9 ---
  rewrite/chrome/installer/linux/BUILD.gn.yaml  | 12 ++--
- 14 files changed, 218 insertions(+), 58 deletions(-)
+ 14 files changed, 189 insertions(+), 47 deletions(-)
  create mode 100644 chromium_src/chrome/installer/linux/common/wrapper
 
 diff --git a/app/linux/BUILD.gn b/app/linux/BUILD.gn
-index f5f4870ad..87e9f2193 100644
+index f5f4870ade3..87e9f219349 100644
 --- a/app/linux/BUILD.gn
 +++ b/app/linux/BUILD.gn
 @@ -15,7 +15,7 @@ if (should_generate_symbols) {
@@ -51,7 +51,7 @@ index f5f4870ad..87e9f2193 100644
    if (current_cpu == "x86") {
      # Use "ia32" instead of "x86" for GYP compat.
 diff --git a/build/commands/lib/start.js b/build/commands/lib/start.js
-index da423b8ed..32adeef44 100644
+index da423b8ed5f..32adeef4479 100644
 --- a/build/commands/lib/start.js
 +++ b/build/commands/lib/start.js
 @@ -126,7 +126,10 @@ const start = (
@@ -67,7 +67,7 @@ index da423b8ed..32adeef44 100644
        outputPath = outputPath + '.exe'
      } else if (process.platform === 'darwin') {
 diff --git a/build/config.gni b/build/config.gni
-index 9e5a1b189..a476e781c 100644
+index 9e5a1b18917..a476e781ca6 100644
 --- a/build/config.gni
 +++ b/build/config.gni
 @@ -21,6 +21,7 @@ declare_args() {
@@ -112,7 +112,7 @@ index 9e5a1b189..a476e781c 100644
    brave_exe = "$brave_exe.exe"
    brave_underline_full_version =
 diff --git a/build/linux/BUILD.gn b/build/linux/BUILD.gn
-index d94d48587..6b2540da6 100644
+index d94d4858734..6b2540da6d0 100644
 --- a/build/linux/BUILD.gn
 +++ b/build/linux/BUILD.gn
 @@ -3,6 +3,7 @@
@@ -142,7 +142,7 @@ index d94d48587..6b2540da6 100644
    deps = [ "//sandbox/linux:chrome_sandbox" ]
  }
 diff --git a/chromium_src/chrome/common/chrome_constants.cc b/chromium_src/chrome/common/chrome_constants.cc
-index 20c554947..222bbcbca 100644
+index 20c55494739..222bbcbca6e 100644
 --- a/chromium_src/chrome/common/chrome_constants.cc
 +++ b/chromium_src/chrome/common/chrome_constants.cc
 @@ -51,6 +51,11 @@ const base::FilePath::CharType kHelperProcessExecutableName[] =
@@ -170,7 +170,7 @@ index 20c554947..222bbcbca 100644
  const base::FilePath::CharType kBrowserProcessExecutablePath[] = FPL("brave");
  const base::FilePath::CharType kHelperProcessExecutablePath[] = FPL("brave");
 diff --git a/chromium_src/chrome/common/chrome_paths_linux.cc b/chromium_src/chrome/common/chrome_paths_linux.cc
-index 3064e7d47..3436c0332 100644
+index 3064e7d4717..3436c0332e2 100644
 --- a/chromium_src/chrome/common/chrome_paths_linux.cc
 +++ b/chromium_src/chrome/common/chrome_paths_linux.cc
 @@ -3,6 +3,8 @@
@@ -214,7 +214,7 @@ index 3064e7d47..3436c0332 100644
    return true;
  }
 diff --git a/chromium_src/chrome/installer/linux/common/brave-browser/chromium-browser.info b/chromium_src/chrome/installer/linux/common/brave-browser/chromium-browser.info
-index 3322b8a2c..6bdeccbdc 100644
+index 3322b8a2ce2..6bdeccbdcd1 100644
 --- a/chromium_src/chrome/installer/linux/common/brave-browser/chromium-browser.info
 +++ b/chromium_src/chrome/installer/linux/common/brave-browser/chromium-browser.info
 @@ -6,29 +6,29 @@
@@ -258,7 +258,7 @@ index 3322b8a2c..6bdeccbdc 100644
 -RDN="com.brave.Browser"
 +RDN="org.frankenbrowser.Frankenbrowser"
 diff --git a/chromium_src/chrome/installer/linux/common/brave-origin/chromium-browser.info b/chromium_src/chrome/installer/linux/common/brave-origin/chromium-browser.info
-index 9517a52e8..0a4a51d93 100644
+index 9517a52e876..0a4a51d93e9 100644
 --- a/chromium_src/chrome/installer/linux/common/brave-origin/chromium-browser.info
 +++ b/chromium_src/chrome/installer/linux/common/brave-origin/chromium-browser.info
 @@ -9,7 +9,7 @@
@@ -271,7 +271,7 @@ index 9517a52e8..0a4a51d93 100644
  # Base directory for package installation.
  INSTALLDIR=/opt/brave.com/brave-origin
 diff --git a/chromium_src/chrome/installer/linux/common/installer.py b/chromium_src/chrome/installer/linux/common/installer.py
-index c59def098..66f8bd944 100644
+index c59def0989b..66f8bd94423 100644
 --- a/chromium_src/chrome/installer/linux/common/installer.py
 +++ b/chromium_src/chrome/installer/linux/common/installer.py
 @@ -6,6 +6,43 @@
@@ -356,7 +356,7 @@ index c59def098..66f8bd944 100644
  def get_resource_artifacts(self, original_method) -> list[Artifact]:
 diff --git a/chromium_src/chrome/installer/linux/common/wrapper b/chromium_src/chrome/installer/linux/common/wrapper
 new file mode 100644
-index 000000000..633cbf0c8
+index 00000000000..633cbf0c8f1
 --- /dev/null
 +++ b/chromium_src/chrome/installer/linux/common/wrapper
 @@ -0,0 +1,47 @@
@@ -408,7 +408,7 @@ index 000000000..633cbf0c8
 +exec -a "$0" "$frankenbrowser_dir/@@PROGNAME" \
 +  "--enable-features=$frankenbrowser_features" "${frankenbrowser_arguments[@]}"
 diff --git a/installer/linux/sources.gni b/installer/linux/sources.gni
-index 3f30ee6de..8fc6bf015 100644
+index 3f30ee6de66..8fc6bf015bc 100644
 --- a/installer/linux/sources.gni
 +++ b/installer/linux/sources.gni
 @@ -16,17 +16,14 @@ common_packaging_files_sources = [
@@ -432,33 +432,17 @@ index 3f30ee6de..8fc6bf015 100644
  
  excluded_packaging_files_executables = [
 diff --git a/patches/chrome-installer-linux-BUILD.gn.patch b/patches/chrome-installer-linux-BUILD.gn.patch
-index 2482dd17d..dfe63c0c0 100644
+index 28c986b6cd2..19fa8d6c5ad 100644
 --- a/patches/chrome-installer-linux-BUILD.gn.patch
 +++ b/patches/chrome-installer-linux-BUILD.gn.patch
 @@ -1,5 +1,5 @@
  diff --git a/chrome/installer/linux/BUILD.gn b/chrome/installer/linux/BUILD.gn
--index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..9714f6de66fbc8de830a6b7e28b9dc56780f5246 100644
-+index 2a75b4c07d1e7..8ef845b1dfb9d 100644
+-index 71b0e79cb00db9e1497a5613668fb68b0726e05c..e23ef272912b142885db3acd761ab2561e226334 100644
++index 71b0e79cb00db9e1497a5613668fb68b0726e05c..2106f45ebf1895b638f64251d0fddf08007e5e45 100644
  --- a/chrome/installer/linux/BUILD.gn
  +++ b/chrome/installer/linux/BUILD.gn
  @@ -2,6 +2,7 @@
-@@ -20,29 +20,39 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..9714f6de66fbc8de830a6b7e28b9dc56
-  packaging_files_binaries = packaging_files_executables + packaging_files_shlibs
-  
-  # TODO(mmoss) Any convenient way to get all the relevant build files?
--@@ -210,6 +214,10 @@ action("merge_rpm_dependencies") {
-+@@ -115,6 +119,9 @@ packaging_files = packaging_files_binaries + [
-+                     "$root_out_dir/MEIPreload/manifest.json",
-+                     "$root_out_dir/MEIPreload/preloaded_data.pb",
-+                   ]
-++packaging_files +=
-++    [ "//brave/chromium_src/chrome/installer/linux/common/installer.py" ]
-++
-+ if (enable_swiftshader) {
-+   packaging_files += [ "$root_out_dir/vk_swiftshader_icd.json" ]
-+ }
-+@@ -210,6 +217,10 @@ action("merge_rpm_dependencies") {
-  strip_binary("strip_chrome_binary") {
+@@ -25,9 +25,9 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..e23ef272912b142885db3acd761ab256
     binary_input = "$root_out_dir/chrome"
     deps = [ "//chrome" ]
  +  deps += strip_chrome_binary_deps
@@ -471,9 +455,7 @@ index 2482dd17d..dfe63c0c0 100644
   }
   
   strip_binary("strip_chrome_crashpad_handler") {
--@@ -225,6 +233,10 @@ strip_binary("strip_chrome_management_service") {
-+@@ -225,6 +236,10 @@ strip_binary("strip_chrome_management_service") {
-  strip_binary("strip_chrome_sandbox") {
+@@ -36,9 +36,9 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..e23ef272912b142885db3acd761ab256
     binary_input = "$root_out_dir/chrome_sandbox"
     deps = [ "//sandbox/linux:chrome_sandbox" ]
  +  deps += strip_chrome_sandbox_deps
@@ -486,87 +468,15 @@ index 2482dd17d..dfe63c0c0 100644
   }
   
   # On ChromeOS, system services depend on real ANGLE libraries rather than dummy
--@@ -378,6 +390,8 @@ copy("common_packaging_files") {
-+@@ -378,6 +393,8 @@ copy("common_packaging_files") {
-    }
-  
-    outputs = [ "$root_out_dir/installer/common/{{source_file_part}}" ]
-@@ -51,7 +61,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..9714f6de66fbc8de830a6b7e28b9dc56
-  }
-  
-  copy("deb_packaging_files") {
--@@ -484,6 +498,7 @@ group("installer_deps") {
-+@@ -484,6 +501,7 @@ group("installer_deps") {
-      ":theme_files",
-      "//chrome",
-    ]
-@@ -59,7 +69,7 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..9714f6de66fbc8de830a6b7e28b9dc56
-    public_deps += [
-      "//chrome:packed_resources",
-      "//chrome/browser/enterprise/connectors/device_trust/key_management/installer/management_service:chrome_management_service",
--@@ -561,11 +576,16 @@ group("installer_deps") {
-+@@ -561,11 +579,16 @@ group("installer_deps") {
-  template("linux_package") {
-    assert(defined(invoker.channel))
-    channel = invoker.channel
-@@ -76,34 +86,42 @@ index 2a75b4c07d1e744209f9c48e375d14f2820d6cd7..9714f6de66fbc8de830a6b7e28b9dc56
-    }
-  
-    deb_target_name = "${target_name}_deb"
--@@ -576,6 +596,12 @@ template("linux_package") {
-+@@ -576,6 +599,13 @@ template("linux_package") {
-  
-      inputs = packaging_files
-      outputs = [ "$root_out_dir/${package}-${channel}_${chrome_version_full}-1_${deb_arch}.deb" ]
- +    outputs = []
- +    if (channel == "stable") {
--+      outputs = [ "$root_out_dir/${package}_${chrome_version_full}_${deb_arch}.deb" ]
-++      outputs =
-++          [ "$root_out_dir/${package}_${chrome_version_full}_${deb_arch}.deb" ]
- +    } else {
- +      outputs = [ "$root_out_dir/${package}-${channel}_${chrome_version_full}_${deb_arch}.deb" ]
- +    }
-  
-      args = [
-        "-a",
--@@ -614,6 +640,10 @@ template("linux_package") {
-+@@ -613,9 +643,15 @@ template("linux_package") {
-+       script = "rpm/build.py"
-  
-        inputs = packaging_files
--       outputs = [ "$root_out_dir/${package}-${channel}-${chrome_version_full}-1.${rpm_arch}.rpm" ]
-+-      outputs = [ "$root_out_dir/${package}-${channel}-${chrome_version_full}-1.${rpm_arch}.rpm" ]
-++      outputs = [ "$root_out_dir/${package}-${channel}-${chrome_version_full}-${frankenbrowser_rpm_release}.${rpm_arch}.rpm" ]
- +      if (channel == "stable") {
- +        outputs = []
--+        outputs = [ "$root_out_dir/${package}-${chrome_version_full}-1.${rpm_arch}.rpm" ]
-++        outputs = [ "$root_out_dir/${package}-${chrome_version_full}-${frankenbrowser_rpm_release}.${rpm_arch}.rpm" ]
- +      }
-  
-        args = [
-++        "--frankenbrowser-rpm-release",
-++        "$frankenbrowser_rpm_release",
-          "-a",
--@@ -718,3 +748,6 @@ if (!is_chromeos) {
-+         rpm_arch,
-+         "-b",
-+@@ -718,3 +754,7 @@ if (!is_chromeos) {
-      }
-    }
-  }
-++
- +linux_package("nightly") {
- +  channel = "nightly"
- +}
 diff --git a/patches/chrome-installer-linux-rpm-build.py.patch b/patches/chrome-installer-linux-rpm-build.py.patch
-index ff8605f8c..fec949e52 100644
+index 5bd53098309..93b20f313cf 100644
 --- a/patches/chrome-installer-linux-rpm-build.py.patch
 +++ b/patches/chrome-installer-linux-rpm-build.py.patch
-@@ -18,12 +18,3 @@ index 43237aaad477263815bc59230a67d2da1f47a926..fc3b48726084075f085c1276ed4b78fa
+@@ -18,12 +18,3 @@ index 874f0cccc5d332309e1bf2cab520ab69a09dd1b9..6385841e448cbe64322c093bebb8dcd6
   
       staging_dir = output_dir / f"rpm-staging-{channel}"
       tmp_file_dir = output_dir / f"rpm-tmp-{channel}"
--@@ -123,6 +125,8 @@ def main() -> None:
+-@@ -133,6 +135,8 @@ def main() -> None:
 -         with rpm_common_deps_file.open("r") as f:
 -             depends = f.read().replace("\n", ",")
 -         config.rpm_depends = depends
@@ -576,7 +486,7 @@ index ff8605f8c..fec949e52 100644
 -         if config.info_vars["PACKAGE"] != config.usr_bin_symlink_name:
 -             symlink = config.usr_bin_symlink_name
 diff --git a/rewrite/chrome/installer/linux/BUILD.gn.yaml b/rewrite/chrome/installer/linux/BUILD.gn.yaml
-index 60edb345a..c7b0067be 100644
+index 60edb345a1f..c7b0067beca 100644
 --- a/rewrite/chrome/installer/linux/BUILD.gn.yaml
 +++ b/rewrite/chrome/installer/linux/BUILD.gn.yaml
 @@ -24,9 +24,9 @@ substitutions:

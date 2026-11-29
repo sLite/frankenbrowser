@@ -1,7 +1,7 @@
-From f34cbee337b2bf5bdc17448066101fa45a911151 Mon Sep 17 00:00:00 2001
+From e385ffc03062c45fa48831ad87572f7de11f1323 Mon Sep 17 00:00:00 2001
 From: Armin Walland <armin@wal.land>
 Date: Sun, 15 Nov 2026 12:05:06 +0100
-Subject: [PATCH 3/7] Add the workspace model, preferences and service
+Subject: [PATCH 3/9] Add the workspace model, preferences and service
 
 Workspaces own a container, a display name, icon, optional color and
 workspace-local Essentials. The model validates snapshots atomically and
@@ -38,7 +38,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 diff --git a/components/frankenbrowser/workspaces/BUILD.gn b/components/frankenbrowser/workspaces/BUILD.gn
 new file mode 100644
-index 000000000..e5865de3c
+index 00000000000..e5865de3caf
 --- /dev/null
 +++ b/components/frankenbrowser/workspaces/BUILD.gn
 @@ -0,0 +1,99 @@
@@ -143,7 +143,7 @@ index 000000000..e5865de3c
 +}
 diff --git a/components/frankenbrowser/workspaces/features.cc b/components/frankenbrowser/workspaces/features.cc
 new file mode 100644
-index 000000000..ab90a4e03
+index 00000000000..ab90a4e032e
 --- /dev/null
 +++ b/components/frankenbrowser/workspaces/features.cc
 @@ -0,0 +1,12 @@
@@ -161,7 +161,7 @@ index 000000000..ab90a4e03
 +}  // namespace frankenbrowser
 diff --git a/components/frankenbrowser/workspaces/features.h b/components/frankenbrowser/workspaces/features.h
 new file mode 100644
-index 000000000..be15031ce
+index 00000000000..be15031ce7f
 --- /dev/null
 +++ b/components/frankenbrowser/workspaces/features.h
 @@ -0,0 +1,14 @@
@@ -181,7 +181,7 @@ index 000000000..be15031ce
 +#endif  // BRAVE_COMPONENTS_FRANKENBROWSER_WORKSPACES_FEATURES_H_
 diff --git a/components/frankenbrowser/workspaces/workspace_model.cc b/components/frankenbrowser/workspaces/workspace_model.cc
 new file mode 100644
-index 000000000..4e2e452ac
+index 00000000000..4e2e452ac35
 --- /dev/null
 +++ b/components/frankenbrowser/workspaces/workspace_model.cc
 @@ -0,0 +1,360 @@
@@ -547,7 +547,7 @@ index 000000000..4e2e452ac
 +}  // namespace frankenbrowser
 diff --git a/components/frankenbrowser/workspaces/workspace_model.h b/components/frankenbrowser/workspaces/workspace_model.h
 new file mode 100644
-index 000000000..68764f909
+index 00000000000..68764f909ca
 --- /dev/null
 +++ b/components/frankenbrowser/workspaces/workspace_model.h
 @@ -0,0 +1,129 @@
@@ -682,7 +682,7 @@ index 000000000..68764f909
 +#endif  // BRAVE_COMPONENTS_FRANKENBROWSER_WORKSPACES_WORKSPACE_MODEL_H_
 diff --git a/components/frankenbrowser/workspaces/workspace_model_test.cc b/components/frankenbrowser/workspaces/workspace_model_test.cc
 new file mode 100644
-index 000000000..ab7669d2c
+index 00000000000..ab7669d2c3a
 --- /dev/null
 +++ b/components/frankenbrowser/workspaces/workspace_model_test.cc
 @@ -0,0 +1,365 @@
@@ -1053,7 +1053,7 @@ index 000000000..ab7669d2c
 +}
 diff --git a/components/frankenbrowser/workspaces/workspace_prefs.cc b/components/frankenbrowser/workspaces/workspace_prefs.cc
 new file mode 100644
-index 000000000..4439925f8
+index 00000000000..4439925f8ca
 --- /dev/null
 +++ b/components/frankenbrowser/workspaces/workspace_prefs.cc
 @@ -0,0 +1,155 @@
@@ -1214,7 +1214,7 @@ index 000000000..4439925f8
 +}  // namespace frankenbrowser
 diff --git a/components/frankenbrowser/workspaces/workspace_prefs.h b/components/frankenbrowser/workspaces/workspace_prefs.h
 new file mode 100644
-index 000000000..60b2ba0ad
+index 00000000000..60b2ba0ade4
 --- /dev/null
 +++ b/components/frankenbrowser/workspaces/workspace_prefs.h
 @@ -0,0 +1,33 @@
@@ -1253,7 +1253,7 @@ index 000000000..60b2ba0ad
 +#endif  // BRAVE_COMPONENTS_FRANKENBROWSER_WORKSPACES_WORKSPACE_PREFS_H_
 diff --git a/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc b/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc
 new file mode 100644
-index 000000000..61484f405
+index 00000000000..61484f40545
 --- /dev/null
 +++ b/components/frankenbrowser/workspaces/workspace_prefs_unittest.cc
 @@ -0,0 +1,168 @@
@@ -1427,7 +1427,7 @@ index 000000000..61484f405
 +}  // namespace frankenbrowser
 diff --git a/components/frankenbrowser/workspaces/workspace_service.cc b/components/frankenbrowser/workspaces/workspace_service.cc
 new file mode 100644
-index 000000000..7c2ad83f1
+index 00000000000..7c2ad83f13d
 --- /dev/null
 +++ b/components/frankenbrowser/workspaces/workspace_service.cc
 @@ -0,0 +1,306 @@
@@ -1739,7 +1739,7 @@ index 000000000..7c2ad83f1
 +}  // namespace frankenbrowser
 diff --git a/components/frankenbrowser/workspaces/workspace_service.h b/components/frankenbrowser/workspaces/workspace_service.h
 new file mode 100644
-index 000000000..248553222
+index 00000000000..2485532224a
 --- /dev/null
 +++ b/components/frankenbrowser/workspaces/workspace_service.h
 @@ -0,0 +1,105 @@
@@ -1850,7 +1850,7 @@ index 000000000..248553222
 +#endif  // BRAVE_COMPONENTS_FRANKENBROWSER_WORKSPACES_WORKSPACE_SERVICE_H_
 diff --git a/components/frankenbrowser/workspaces/workspace_service_unittest.cc b/components/frankenbrowser/workspaces/workspace_service_unittest.cc
 new file mode 100644
-index 000000000..3cb4cc48f
+index 00000000000..3cb4cc48fa5
 --- /dev/null
 +++ b/components/frankenbrowser/workspaces/workspace_service_unittest.cc
 @@ -0,0 +1,288 @@

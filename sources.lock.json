@@ -1,6 +1,6 @@
 {
   "project": "frankenbrowser",
-  "recorded_on": "2026-11-16",
+  "recorded_on": "2026-11-29",
   "repositories": [
     {
       "name": "zen",
@@ -14,30 +14,30 @@
       "name": "brave-core",
       "path": "brave/src/brave",
       "url": "https://github.com/brave/brave-core.git",
-      "revision": "3a1441b4377ad7d0c83ac82504ccfe37e6695918",
-      "branch_at_checkout": "master",
+      "revision": "68f2e67d4c95c6027105aa144cc1985911270dd2",
+      "branch_at_checkout": "v1.102.48",
       "shallow": true,
       "history_note": "Deepened by 200 commits for release timestamp generation; still shallow"
     }
   ],
   "engine_dependencies": {
     "chromium": {
-      "version": "158.0.8127.37",
+      "version": "159.0.8154.34",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized for brave-core master 3a1441b; production Release RPMs 1.102.8-11 (published by the original project) and 1.102.8-12 (validated, not published) passed policy, service, container and native browser suites with browser/V8 PGO and ThinLTO, an installed upgrade and sandboxed smoke checks; the current 9-patch implementation adds the vertical separator Clear button and passed the component browser suite (69 tests); not yet packaged for this repository's registry",
-      "revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4"
+      "status": "source, DEPS and pinned toolchains synchronized for Brave nightly v1.102.48 (brave-core 68f2e67); the 9-patch implementation passed the policy suites (plain and sanitized), the component build and the focused service (20), container (72) and browser (63 tests, 70 runs) suites; not yet packaged",
+      "revision": "4deb883708d3d25100c5aac2148aafc95dae95ac"
     },
     "firefox": {
       "version": "160.0",
       "status": "not downloaded; optional Zen reference build only"
     }
   },
-  "brave_version": "1.102.8",
+  "brave_version": "1.102.48",
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "097bc1825e48d12770145d8f36fb8b5e44e0a725",
-    "tree": "f6fe9944293ca04e94a9cb890f67aafbfc025859",
+    "revision": "12ad8dd7c7de252d944641783abf14e41751655c",
+    "tree": "bba8014213c6dd47303491c232f52b6bc498e292",
     "patches": [
       "patches/0001-Add-Linux-packaging-branding-and-launcher-for-Frankenbrowser.patch",
       "patches/0002-Use-Chromium-services-in-builds-without-Brave-credentials.patch",

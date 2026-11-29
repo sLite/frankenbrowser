@@ -166,7 +166,7 @@ Passed:
   Settings checks cover real container IDs, live changes from other controls,
   persistent name/icon edits, atomic reorder validation, legacy mutation guards,
   cancelled deletion, cleanup failure/retry, busy state and unavailable services.
-- 57 focused native browser checks (including PRE_/restart pairs) for
+- 70 focused native browser test runs (63 tests plus PRE_/restart stages) for
   automatic Work/Home assignment, cookies, blank-tab identity,
   preserving live tabs, native visibility and keyboard selection, background
   openers, closing the last visible tab, bulk close, omnibox results and deletion.

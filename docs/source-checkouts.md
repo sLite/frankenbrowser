@@ -33,7 +33,7 @@ After source/dependency bootstrap, build the image and component browser:
 python3 build/linux/build-browser.py --build-image
 ```
 
-The image includes Ubuntu 24.04 build dependencies and Node 24/pnpm 11.11.0. The
+The image includes Ubuntu 24.04 build dependencies and Node 26/pnpm 11.29.0. The
 build uses Brave's scripts, Chromium's pinned Debian sysroot, Clang/Rust and Siso.
 It produces `brave/src/out/frankenbrowser/`. Default concurrency is six jobs;
 `--jobs N` sets Siso's local limit explicitly. This matters because this Brave
@@ -237,11 +237,12 @@ component output when already building the browser.
 
 The host's npm/node wrappers inherit Orca's `APPIMAGE`/`APPDIR` variables, which
 break child invocations. The system corepack wrapper also points to a missing
-`corepack-default`, and Brave's `init`/`sync` scripts need pnpm 11. Initial
-dependency setup used (use `run sync` the same way for later syncs):
+`corepack-default`, and Brave 1.102.48's `init`/`sync` scripts need Node 26 and
+pnpm 11.28.11 or newer. Run them from npm's cache (use `run sync` the same way
+for later syncs):
 
 ```sh
-env -u APPIMAGE -u APPDIR npm exec --yes --package=pnpm@11.11.0 -- \
+env -u APPIMAGE -u APPDIR npm exec --yes --package=node@26 --package=pnpm@11 -- \
   pnpm --dir brave/src/brave run init
 ```
 

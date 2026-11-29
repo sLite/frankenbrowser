@@ -1,7 +1,7 @@
-From c161dfa8062b94ff40323b14e6caebbbfefa5f07 Mon Sep 17 00:00:00 2001
+From 747bec64f47f37dd0f4c293337abba29ade10581 Mon Sep 17 00:00:00 2001
 From: Armin Walland <armin@wal.land>
 Date: Mon, 16 Nov 2026 00:58:52 +0100
-Subject: [PATCH] Open Settings from the menu in a new workspace tab
+Subject: [PATCH 8/9] Open Settings from the menu in a new workspace tab
 
 ---
  .../frankenbrowser/workspace_browsertest.cc   | 52 +++++++++++++++++++
@@ -9,7 +9,7 @@ Subject: [PATCH] Open Settings from the menu in a new workspace tab
  2 files changed, 61 insertions(+)
 
 diff --git a/browser/frankenbrowser/workspace_browsertest.cc b/browser/frankenbrowser/workspace_browsertest.cc
-index cb1320571..6359ee7f0 100644
+index b1969d4195e..16813a36d83 100644
 --- a/browser/frankenbrowser/workspace_browsertest.cc
 +++ b/browser/frankenbrowser/workspace_browsertest.cc
 @@ -26,6 +26,7 @@
@@ -86,7 +86,7 @@ index cb1320571..6359ee7f0 100644
                         KeylessBuildUsesPublicExtensionDownloads) {
    if (!std::string_view(BUILDFLAG(BRAVE_SERVICES_KEY)).empty()) {
 diff --git a/browser/ui/toolbar/brave_app_menu_model.cc b/browser/ui/toolbar/brave_app_menu_model.cc
-index 04ea4f33e..cf5e27088 100644
+index c0706dc4744..181386f6931 100644
 --- a/browser/ui/toolbar/brave_app_menu_model.cc
 +++ b/browser/ui/toolbar/brave_app_menu_model.cc
 @@ -20,7 +20,9 @@
@@ -99,7 +99,7 @@ index 04ea4f33e..cf5e27088 100644
  #include "chrome/browser/ui/toolbar/app_menu_model.h"
  #include "chrome/browser/ui/ui_features.h"
  #include "chrome/grit/branded_strings.h"
-@@ -478,6 +480,13 @@ void BraveAppMenuModel::RemoveUpstreamMenus() {
+@@ -485,6 +487,13 @@ void BraveAppMenuModel::RemoveUpstreamMenus() {
  }
  
  void BraveAppMenuModel::ExecuteCommand(int id, int event_flags) {

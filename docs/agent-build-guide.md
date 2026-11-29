@@ -43,9 +43,9 @@ compile jobs or fewer on a smaller machine. Check free space during setup.
 Bootstrap runs on the host before the Ubuntu build image exists. Provide host
 Git, Python 3, Node and pnpm plus the Linux prerequisites required by the pinned
 Brave checkout. Read its README and `package.json` after fetching it. At the
-currently locked revision, Node must satisfy `>=24.16.0 <27.0.0` and Brave's
-`init`/`sync` scripts need pnpm 11 (11.11.0 was used); pnpm 10 rejects their
-`--yes` option. The container does not install these tools on the host.
+currently locked revision (Brave 1.102.48), the checkout's `devEngines` require
+Node `>=26.13.1 <27.0.0` and pnpm `>=11.28.11`; Node 26.13.1 and pnpm 11.29.0
+were used. The container does not install these tools on the host.
 
 Check `podman info` and that rootless containers run as the current user. Do not
 run the whole checkout or browser as root. Host package installation depends on
@@ -159,11 +159,12 @@ This installs the frozen JS dependencies and runs Brave's initialization:
 Chromium, transitive DEPS, depot_tools, Brave dependencies, upstream patches and
 toolchain hooks. It is a large operation; retain logs and inspect the exit code.
 Clearing `APPIMAGE`/`APPDIR` avoids inherited application wrapper interference.
-If the host pnpm is not version 11 or its launcher is broken, run the pinned
-version through npm, as the original bootstrap did:
+If the host Node or pnpm does not satisfy those ranges, or its launcher is
+broken, run matching versions from npm's cache without installing them system
+wide:
 
 ```sh
-env -u APPIMAGE -u APPDIR npm exec --yes --package=pnpm@11.11.0 -- \
+env -u APPIMAGE -u APPDIR npm exec --yes --package=node@26 --package=pnpm@11 -- \
   pnpm --dir brave/src/brave run init
 ```
 

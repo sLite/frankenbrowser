@@ -1,10 +1,11 @@
 # Regular upstream Brave upgrades
 
-Frankenbrowser follows official stable desktop Brave releases while retaining
-its workspace and container behavior. The weekly job discovers an eligible
-release, replays our changes onto that release, synchronizes its matching
-Chromium dependencies, validates a complete browser, and promotes a verified
-local build. A failed candidate leaves the working browser available.
+Frankenbrowser follows Brave's nightly line through official nightly release
+tags while retaining its workspace and container behavior. The weekly job
+discovers an eligible release, replays our changes onto that release,
+synchronizes its matching Chromium dependencies, validates a complete browser,
+and promotes a verified local build. A failed candidate leaves the working
+browser available.
 
 The scheduled run is Wednesday at 14:00 in `Europe/Vienna`, including daylight
 saving changes, once the job is registered in Orca (see the end of this runbook).
@@ -14,6 +15,25 @@ catch up until 17:00. The local Orca scheduler, machine and configured provider
 must be available.
 This weekly cadence is not an emergency security-update service; run the same
 process manually for urgent upstream fixes.
+
+## Maintainer preferences
+
+These choices by the maintainer apply to every run, manual or scheduled, and
+take precedence over the generic stable-release and maintenance-checkout steps
+below:
+
+- **Release line:** upgrade to the newest official *Nightly* release published
+  in `brave/brave-browser` (release name starting with `Nightly`, not a draft),
+  pinned to its brave-core tag commit. Do not use a floating brave-core `master`,
+  and do not move to the stable or beta lines. GitHub's prerelease flag is
+  inconsistent for nightly releases, so select by name and numeric version.
+- **Workspace:** upgrade in place in the main checkout. Before rebasing, record
+  the baseline and lease under `artifacts/upgrades/<run-id>/`, tag the current
+  `frankenbrowser` commit as `frankenbrowser-pre-<version>`, and work on a
+  candidate branch `upgrades/brave-<version>-<run-id>`. Do not create a separate
+  maintenance checkout; where later steps mention one, use the main checkout and
+  the candidate branch. The installed RPM remains the working browser while the
+  development build output is rebuilt.
 
 ## Repository and build boundaries
 
@@ -44,14 +64,13 @@ extended and tested for separate build roots and resource limits.
 
 ## Release and authorization policy
 
-- Select official published stable desktop releases from `brave/brave-browser`.
-  Reject drafts, prereleases, nightly/beta channels and unrelated Git tags.
-  Cross-check the selected version against its official brave-core source ref.
+- Select the newest official published Nightly desktop release from
+  `brave/brave-browser` (see Maintainer preferences). Reject drafts, stable and
+  beta channels, and unrelated Git tags. Cross-check the selected version
+  against its official brave-core source ref.
 - Compare numeric Brave version components and the pinned Chromium version with
   the active lock. Do not use lexical sorting or release dates alone.
-- Never downgrade. The initial fork is based on development Brave 1.102.8, so
-  stable may initially be behind it. Report `AHEAD_OF_STABLE` until stable catches
-  up. Do not silently change the project to nightly or beta to find an update.
+- Never downgrade. Do not switch to the stable or beta lines to find an update.
 - A release with the same version and different source SHA needs an explicit
   explanation from upstream; do not automatically replace a recorded tag.
 - Fetching, local candidate branches, compatibility fixes, local commits and
@@ -106,15 +125,16 @@ the owning browser has closed, not a live directory copy.
 
 ## 2 Discover and pin an eligible release
 
-Fetch official release metadata, starting with:
+Fetch official release metadata from:
 
 ```text
-https://api.github.com/repos/brave/brave-browser/releases/latest
+https://api.github.com/repos/brave/brave-browser/releases?per_page=50
 ```
 
-Save the release URL, tag, publication time, channel flags and relevant security
-notes in the run evidence. Confirm stable channel identity from official release
-information rather than assuming any newest tag is stable. API failure or rate
+Choose the highest numeric version whose release name starts with `Nightly` and
+that is not a draft; `releases/latest` returns the stable release, not the
+nightly. Save the release URL, tag, publication time, channel flags and relevant
+security notes in the run evidence. API failure or rate
 limiting is a discovery failure, not proof that no update exists.
 
 Resolve the corresponding official brave-core tag to an exact commit. Fetch the
@@ -127,9 +147,9 @@ Compare with the active baseline before allocating a new browser checkout:
 
 | Condition | Result |
 | --- | --- |
-| Current base is newer than stable | `AHEAD_OF_STABLE`; check publication backlog |
 | Same official base and engine | `NO_UPDATE`; check publication backlog |
-| Eligible newer stable and nondecreasing engine | Continue |
+| Newest nightly is not newer than the current base | `NO_UPDATE`; check publication backlog |
+| Eligible newer nightly and nondecreasing engine | Continue |
 | Ref cannot be verified, tag moved or versions disagree | `FAILED_DISCOVERY` |
 
 Do not update the active source lock for a no-op or discovery failure.
@@ -138,6 +158,11 @@ proceed through RPM build and package validation below without changing the sour
 base. No source update and no publication backlog means finish without rebuilding.
 
 ## 3 Prepare the persistent candidate checkout
+
+Per the maintainer preferences, prepare the candidate in the main checkout:
+create the backup tag and candidate branch, then rebase as described below.
+The rest of this section describes the optional separate maintenance checkout
+for when the maintainer asks for one.
 
 Use Orca's version-matched CLI skill to create or identify one maintenance
 worktree without launching another agent. Record the exact returned workspace
@@ -172,6 +197,14 @@ merge base or a floating `origin/master`. Verify ancestry and inspect the commit
 range first. If the fork history has developed merges or other upstream bases,
 prepare a deliberate replay plan rather than flattening or dropping commits.
 
+Brave converts more of its `#define` overrides of Chromium into plaster rules
+(`rewrite/**/*.yaml`) over time; when a conflict shows an override moved, port
+our change into the corresponding rule rather than reviving the define. Generated
+`patches/*.patch` files that conflict can temporarily take upstream's text; after
+the engine sync, run `tools/cr/plaster.py apply --all` (with `vendor/depot_tools`
+on `PATH`), check that `plaster.py check` passes and fold each regenerated file
+into the patch that owns its rule.
+
 Resolve routine conflicts in the candidate and use range-diff plus the final
 upstream-to-candidate diff to review the adaptation. A change incorporated by
 upstream can be removed from our patch stack only after equivalent behavior is
@@ -190,9 +223,10 @@ by removing workspace isolation or reducing the acceptance criteria.
 ## 4 Sync the matching engine and build
 
 From the candidate's Brave source, install locked dependencies and run the
-version's normal `pnpm run sync` flow with the pnpm major version it requires
-(pnpm 11 for 1.102.8; run it through `npm exec --package=pnpm@<version>` when the
-host pnpm differs). Confirm that the checked-out candidate
+version's normal `pnpm run sync` flow with the Node and pnpm versions its
+`package.json` `devEngines` require (Node 26 and pnpm 11.28.11 or newer for
+1.102.48). Run them through `npm exec --package=node@<major> --package=pnpm@<major>`
+when the host versions differ, and update `build/linux/Containerfile` to match. Confirm that the checked-out candidate
 branch/HEAD survives it. Sync the exact Chromium ref specified by that candidate
 and record the resolved engine SHA. Let Brave apply its own and our Chromium
 patches, sync DEPS and run toolchain hooks.

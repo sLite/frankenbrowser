@@ -12,21 +12,20 @@ build, source sync, validation continuation, agent making changes, or dirty
 working checkout. Check earlier automation runs and the upgrade lease before
 starting. Do not kill existing jobs or delete caches/output directories.
 
-Discover the latest official stable desktop Brave release from the official
-brave/brave-browser release metadata, verify its brave-core tag/commit and pinned
-Chromium version, and compare them with sources.lock.json. Never downgrade the
-current development snapshot to an older stable version. If no eligible newer
-stable release exists, record NO_UPDATE or AHEAD_OF_STABLE for the source check,
-then check for a validated but unpublished current Frankenbrowser build. A
-publication backlog may be processed without changing or downgrading its source.
+Follow the runbook's maintainer preferences. Discover the newest official
+Nightly desktop Brave release from the brave/brave-browser release metadata
+(by release name and numeric version, not releases/latest), verify its
+brave-core tag/commit and pinned Chromium version, and compare them with
+sources.lock.json. Never downgrade or switch to the stable or beta lines. If no
+newer nightly exists, record NO_UPDATE for the source check, then check for a
+validated but unpublished current Frankenbrowser build. A publication backlog
+may be processed without changing its source.
 
-For an eligible update, preserve the baseline and replay our changes in a
-separate, persistent maintenance checkout with independent Brave/Chromium working
-trees. The ignored nested repositories are not included in a root Git worktree;
-initialize them explicitly, reusing local immutable Git objects where possible.
-Do not point that checkout's source, DEPS, node_modules, generated files or build
-output at the working checkout. Use Orca to create/register a maintenance worktree
-without launching another agent, if one is needed. Keep all downloaded caches.
+For an eligible update, upgrade in place in the main checkout: record the
+baseline and lease, tag the current frankenbrowser commit as
+frankenbrowser-pre-<version>, and replay our changes on a candidate branch
+upgrades/brave-<version>-<run-id>. Do not create a separate maintenance checkout.
+Keep all downloaded caches.
 
 Resolve routine conflicts without dropping workspace/container behavior. Sync
 the exact engine and dependencies required by the selected Brave revision, build
