@@ -27,6 +27,10 @@
   focused suites with 20 service, 72 container and 63 browser tests (70 runs)
   passed. The exported series reproduces the tested tree (`bba8014`).
 - Implementation: `12ad8dd`.
+- Package: production RPM 1.102.48-1 passed the focused suites in Release mode
+  (20 service, 72 container, 62 browser tests), installed with its
+  dependencies in a fresh openSUSE Tumbleweed container and started sandboxed
+  as an unprivileged user, then was published to the `daniel` registry.
 - No user-visible changes beyond the upstream Brave and Chromium update.
 
 ## 2026-11-15: brave-core master 3a1441b, squashed patch series

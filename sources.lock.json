@@ -24,7 +24,7 @@
     "chromium": {
       "version": "159.0.8154.34",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized for Brave nightly v1.102.48 (brave-core 68f2e67); the 9-patch implementation passed the policy suites (plain and sanitized), the component build and the focused service (20), container (72) and browser (63 tests, 70 runs) suites; not yet packaged",
+      "status": "source, DEPS and pinned toolchains synchronized for Brave nightly v1.102.48 (brave-core 68f2e67); the 9-patch implementation passed the policy suites (plain and sanitized), the component build and the focused service (20), container (72) and browser (63 tests, 70 runs) suites; production Release RPM 1.102.48-1 (PGO/ThinLTO) passed the service (20), container (72) and browser (62) suites, an install and sandboxed startup check in a fresh openSUSE Tumbleweed container, and was published to the daniel Gitea registry with remote content verified",
       "revision": "4deb883708d3d25100c5aac2148aafc95dae95ac"
     },
     "firefox": {
