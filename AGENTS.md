@@ -14,15 +14,19 @@ The `brave/` and `zen/` directories are separate, ignored repositories; root Git
 commits do not capture changes inside them. Preserve implementation changes as
 exported patches and update the lock when intentionally changing the fork.
 
-Several maintainers work in their own workspaces. Resolve the project root from
-the checkout you are working in; absolute paths such as `/home/<user>/...` in
-docs or automation files describe one installation, not yours. `brave/`, `zen/`,
-`profiles/`, `artifacts/` and `publish.env` are ignored and local to each
-workspace: paths to logs or evidence under `artifacts/` name files from the
-workspace that produced them, and a missing one is not a fault in yours. The
-"canonical project" in the operational docs is a workspace's main checkout, as
-opposed to a maintenance worktree; the scheduled upgrade job's is configured in
-`automation/weekly-brave-upgrade.json`.
+The project is maintained by Daniel Selinger in a self-hosted Gitea repository,
+`ssh://git@git.apps.local.slite.org:22222/daniel/frankenbrowser.git`
+(<https://git.apps.local.slite.org/daniel/frankenbrowser>). It started as a joint
+project with Armin Walland, whose GitHub repository it no longer pushes to.
+Commit and push only when asked. RPMs are published to the `daniel` package
+registry on that Gitea; see `docs/rpm-publishing.md`.
+
+The "canonical project" in the operational docs is the main checkout,
+`/home/daniel/git/frankenbrowser`, as opposed to a maintenance worktree. Resolve
+paths from the checkout you are working in. `brave/`, `zen/`, `profiles/`,
+`artifacts/` and `publish.env` are ignored and local; evidence paths under
+`artifacts/` from the joint period may name files that only existed on the other
+maintainer's machine, so a missing one is not a fault here.
 
 Reproducing the current build does not require an upstream upgrade or publishing
 credentials. Keep existing source changes, downloads, build outputs and browser

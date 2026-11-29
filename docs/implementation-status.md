@@ -320,15 +320,15 @@ directory; `--profile` retains separate test directories under `profiles/`.
 Existing profiles are not migrated automatically. The feature is disabled by
 default in ordinary upstream Brave launches.
 
-Essentials and the workspace icon picker are included in validated RPM 1.102.8-3,
-published to the configured Gitea registry with remote header/payload verification.
-Releases 1 and 2 remain available. Release 3's local SHA256 is
-`3d1e8051691e646abca156cb7786c9cf6c3874aefa2b3d479f7c2cbb2ae4941e`;
-its implementation is `6ba40cd891814f98dd450b27205042bdd5709391`.
-It is the first published package with developer assertions disabled for
-Static/Release builds. The component development build retains upstream diagnostics.
+During the joint period the original project published releases 1.102.8-1 to
+1.102.8-11 to its own Gitea registry; 1.102.8-12 was validated but not published. Release 3 (implementation
+`6ba40cd891814f98dd450b27205042bdd5709391`, SHA256
+`3d1e8051691e646abca156cb7786c9cf6c3874aefa2b3d479f7c2cbb2ae4941e`) added
+Essentials and the workspace icon picker and was the first with developer
+assertions disabled for Static/Release builds; release 11 was the first
+production PGO/ThinLTO build. The component development build retains upstream
+diagnostics.
 
-Everything newer than release 3 (workspace-managed settings, private-window and
-DevTools fixes, keyless services, pinned addresses, colors, pinned tab unloading
-and the vertical-strip fixes) is validated in the component development build.
-These changes reach installed packages with the next published RPM.
+This repository's own registry, `daniel` on `git.apps.local.slite.org`, starts at
+1.102.8-13 so that packages installed from the earlier registry upgrade cleanly.
+Install and publishing steps are in [RPM publishing](rpm-publishing.md).

@@ -7,9 +7,11 @@ Chromium dependencies, validates a complete browser, and promotes a verified
 local build. A failed candidate leaves the working browser available.
 
 The scheduled run is Wednesday at 14:00 in `Europe/Vienna`, including daylight
-saving changes. Orca runs a fresh Codex session in the existing project workspace.
-The missed-run grace is three hours, so an afternoon run can catch up until
-17:00. The local Orca scheduler, machine and configured provider must be available.
+saving changes, once the job is registered in Orca (see the end of this runbook).
+Orca runs a fresh agent session, with the provider set in the automation config,
+in the main checkout. The missed-run grace is three hours, so an afternoon run can
+catch up until 17:00. The local Orca scheduler, machine and configured provider
+must be available.
 This weekly cadence is not an emergency security-update service; run the same
 process manually for urgent upstream fixes.
 
@@ -55,7 +57,7 @@ extended and tested for separate build roots and resource limits.
 - Fetching, local candidate branches, compatibility fixes, local commits and
   promotion after the gates below are part of the authorized recurring job.
   Publication of a validated Frankenbrowser RPM to the Gitea registry configured
-  in the canonical ignored `publish.env` is also authorized. Git pushes, PR
+  in the main checkout's ignored `publish.env` is also authorized. Git pushes, PR
   creation, publication elsewhere and host-wide installation are outside scope.
 - Follow the repository instructions. In particular, never delete caches or
   build output to repair a failed upgrade. Preserve failed candidates and logs.
@@ -404,9 +406,12 @@ verified RPM publication did not; keep the local and remote outcomes distinct.
 
 The checked-in prompt is `automation/weekly-brave-upgrade.prompt.md`; scheduling
 metadata and the automation ID are in `automation/weekly-brave-upgrade.json`.
+An `automation_id` of `null` means the job is not registered: create it with the
+Orca CLI from that config and prompt, then record the returned ID there.
 Orca stores a copy of the prompt, so editing the prompt file alone does not update
-the stored prompt. Runbook edits are picked up because every run reads this file.
-Apply intentional prompt/schedule changes with the Orca CLI and read them back.
+the stored prompt; keep `prompt_sha256` equal to the file's SHA-256. Runbook edits
+are picked up because every run reads this file. Apply intentional prompt/schedule
+changes with the Orca CLI and read them back.
 
 Resolve the CLI through the installed orca-cli skill. Useful commands are:
 

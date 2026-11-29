@@ -17,9 +17,25 @@ requires a browser-interface port, with selective reuse of Zen code and assets.
 - [Agent build guide](docs/agent-build-guide.md): reconstruct, patch, build and verify from a fresh root-only clone.
 - [Weekly Brave upgrades](docs/upstream-upgrades.md): release selection, candidate builds, validation, promotion and rollback.
 - [Upgrade history](docs/upgrade-history.md): promoted upstream upgrades and patch-series changes.
-- [RPM building and publishing](docs/rpm-publishing.md): validated packages and the private Gitea registry.
+- [RPM building and publishing](docs/rpm-publishing.md): validated packages and the local Gitea registry.
 - [Essentials](docs/essentials.md): workspace app tiles, editing, unloading and persistence.
 - [Source lock](sources.lock.json): exact revisions inspected.
+
+## Repository and packages
+
+Frankenbrowser is maintained by Daniel Selinger at
+<https://git.apps.local.slite.org/daniel/frankenbrowser>
+(`ssh://git@git.apps.local.slite.org:22222/daniel/frankenbrowser.git`). It started
+as a joint project with Armin Walland.
+
+Validated RPMs for openSUSE are published to the `daniel` package registry on the
+same Gitea:
+
+```sh
+sudo zypper addrepo https://git.apps.local.slite.org/api/packages/daniel/rpm.repo
+sudo zypper refresh
+sudo zypper install frankenbrowser
+```
 
 ## Product rule
 

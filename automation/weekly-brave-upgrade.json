@@ -1,21 +1,20 @@
 {
   "schema_version": 1,
-  "automation_id": "c6030322-cf26-4f61-b95a-17faa0adfa06",
+  "automation_id": null,
   "name": "Weekly Frankenbrowser Brave upgrade",
   "provider": "codex",
-  "workspace_id": "b3faf4f7-148e-4426-9575-d678efc572b8::/home/armin/git/frankenbrowser",
-  "workspace_path": "/home/armin/git/frankenbrowser",
+  "workspace_path": "/home/daniel/git/frankenbrowser",
   "timezone": "Europe/Vienna",
   "rrule": "FREQ=WEEKLY;BYDAY=WE;BYHOUR=14;BYMINUTE=0",
   "missed_run_policy": "run_once_within_grace",
   "missed_run_grace_minutes": 180,
   "fresh_session": true,
   "precheck": {
-    "command": "python3 /home/armin/git/frankenbrowser/scripts/upgrade-precheck.py",
+    "command": "python3 /home/daniel/git/frankenbrowser/scripts/upgrade-precheck.py",
     "timeoutSeconds": 60
   },
   "prompt_file": "automation/weekly-brave-upgrade.prompt.md",
-  "prompt_sha256": "afdfab6c72caadd6e15206338e9d23ace065bcf419c24799500cc34bc84ed867",
+  "prompt_sha256": "e65eab6369fddb3d04d521d1c6c7fe758a046a532b3f03b4c75eb238daea7f97",
   "runbook": "docs/upstream-upgrades.md",
   "publication": {
     "registry": "Gitea RPM",
@@ -23,5 +22,6 @@
     "command": "scripts/publish-rpm.py",
     "validation_required": true,
     "runbook": "docs/rpm-publishing.md"
-  }
+  },
+  "registration": "Not registered in Orca yet. Register it with the Orca CLI, then record the returned automation ID here."
 }

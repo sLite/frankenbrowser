@@ -1,7 +1,7 @@
 Perform the weekly Frankenbrowser upstream Brave upgrade for
-/home/armin/git/frankenbrowser.
+/home/daniel/git/frankenbrowser.
 
-Read /home/armin/git/frankenbrowser/docs/upstream-upgrades.md in full and follow
+Read /home/daniel/git/frankenbrowser/docs/upstream-upgrades.md in full and follow
 it as the operating runbook. Read applicable AGENTS.md instructions and load the
 version-matched orca-cli skill when using Orca. This is an instruction to carry
 out the upgrade, not merely describe available updates.
@@ -47,7 +47,7 @@ docs/rpm-publishing.md and use scripts/publish-rpm.py with a validation report
 bound to the exact RPM hash and selected source lock. Publishing that verified
 Frankenbrowser RPM to the Gitea RPM registry configured in the canonical project's
 ignored owner-only publish.env is explicitly authorized. Keep credentials at
-/home/armin/git/frankenbrowser/publish.env; pass only its path, never its values,
+/home/daniel/git/frankenbrowser/publish.env; pass only its path, never its values,
 and do not copy it into worktrees, containers, commits or artifacts. Verify the
 remote package content and save the publication receipt. Never delete or replace
 an existing package version with different content. The first build for a source

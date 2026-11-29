@@ -1,33 +1,45 @@
 # Building and publishing Frankenbrowser RPM packages
 
-Frankenbrowser uses Brave's native Linux RPM pipeline and publishes to the
-Gitea-compatible RPM registry configured in the project's private `publish.env`.
-The weekly Orca upgrade job is authorized to build and publish after validation.
-The publishing command is also available for manual runs. It never installs an
-RPM on the host.
+Frankenbrowser uses Brave's native Linux RPM pipeline and publishes to the RPM
+registry of the `daniel` account on the local Gitea at
+`https://git.apps.local.slite.org`. The weekly upgrade job is authorized to build
+and publish after validation; the publishing command is also available for
+manual runs. It never installs an RPM on the host.
+
+## Install from the registry
+
+```sh
+sudo zypper addrepo https://git.apps.local.slite.org/api/packages/daniel/rpm.repo
+sudo zypper refresh
+sudo zypper install frankenbrowser
+```
+
+Gitea signs the repository metadata; zypper asks to trust its key on the first
+refresh. Later releases arrive with normal `zypper update`.
 
 ## Credentials and destination
 
-Keep `publish.env` at the canonical project root of the workspace that publishes,
-with mode `0600`. It is ignored by Git, so each publishing workspace has its own. The required keys are:
+Create the git-ignored `publish.env` at the project root from the tracked
+example, owner-only, and set its token:
 
-```dotenv
-GITEA_BASE_URL=https://gitea.example.invalid
-GITEA_USERNAME=your-user
-GITEA_PACKAGE_OWNER=your-user-or-organization
-GITEA_TOKEN=your-personal-access-token
+```sh
+install -m 600 publish.env.example publish.env
 ```
 
-These are illustrative values, not the local credentials. Optional
-`GITEA_RPM_GROUP` selects a subgroup such as `opensuse/tumbleweed`; omission uses
-the owner's default RPM repository. Publishing requires package write permission;
-the read-only connection check cannot prove write access without a real upload.
-The configured server currently responds successfully to authenticated package
-API reads and RPM repository configuration requests.
+```dotenv
+GITEA_BASE_URL=https://git.apps.local.slite.org
+GITEA_USERNAME=daniel
+GITEA_PACKAGE_OWNER=daniel
+GITEA_TOKEN=<token with package read and write access>
+```
 
-Gitea RPM packages belong to a user or organization. They are not Git release
-attachments. Linking a package to a source-code repository in Gitea is separate
-from uploading it to the owner's RPM repository.
+Gitea RPM packages belong to a user or organization, not to a repository, and
+they are not Git release attachments. Uploads go to the owner's registry,
+`PUT https://git.apps.local.slite.org/api/packages/daniel/rpm/upload`, which the
+publisher derives from the base URL and owner. Optional `GITEA_RPM_GROUP` selects
+a subgroup such as `opensuse/tumbleweed`; omission uses the owner's default RPM
+repository. Publishing requires package write permission; the read-only
+connection check cannot prove write access without a real upload.
 
 The publisher parses assignments as literal data, never sources the file in a
 shell, keeps authentication out of process arguments and URLs, checks HTTPS
@@ -35,14 +47,14 @@ certificates when HTTPS is configured, and refuses HTTP redirects. Use the final
 server base URL, including any deployment subpath. An explicit HTTP URL is
 supported for a local registry. Never enable HTTP tracing or print the file.
 
-From any directory, with `<canonical-project-root>` replaced by that checkout:
+From the project root:
 
 ```sh
-python3 <canonical-project-root>/scripts/publish-rpm.py --check
+python3 scripts/publish-rpm.py --check
 ```
 
-In a maintenance worktree pass
-`--credentials <canonical-project-root>/publish.env`; do not copy the file.
+In a maintenance worktree pass `--credentials <project-root>/publish.env`, the
+main checkout's file; do not copy it.
 The source lock defaults to the checkout containing the publishing script, so
 pass `--source-lock` explicitly when publishing another checkout's artifact.
 
@@ -71,7 +83,9 @@ the browser and focused suites, waits for those tests, then builds
 `//chrome/installer/linux:stable_rpm`. Its output is
 `frankenbrowser-<version>-<release>.<architecture>.rpm` in that output directory.
 The release defaults to `1`; use the next release above the latest published
-package for the same Brave version. The GN output filename and RPM spec receive
+package for the same Brave version. The original project published releases up
+to 1.102.8-11 to its own registry and built 1.102.8-12 without publishing it, so
+this registry starts at 1.102.8-13 to stay above any of those installed locally. The GN output filename and RPM spec receive
 the same release number, and the helper verifies the resulting package metadata.
 
 `--configuration Static` remains available for development, using the existing
@@ -87,8 +101,8 @@ assertion. Reddit exposed this in Blink's inline text sizing cross-check
 (`inline_node.cc`, calculated widths 2901 vs. 2894). This changes the packaged
 assertion policy; it does not fix the underlying Blink sizing discrepancy.
 Production `CHECK`s remain enabled, and the `Component` development build keeps
-upstream assertion defaults. Release 1.102.8-3 is the first published RPM with
-this assertion policy; older installed packages receive it by upgrading.
+upstream assertion defaults. The original project's release 1.102.8-3 was the
+first published RPM with this assertion policy.
 
 The component build in `out/frankenbrowser` is retained. The build helpers share
 the named `frankenbrowser-build` container and must run sequentially. Do not
@@ -101,10 +115,9 @@ rebuild; memory pressure required reducing concurrency, and it completed at
 12 jobs after the heaviest browser compilation. Release 10 completed its
 Static build with 20 jobs. Release 1.102.8-11 completed a full production
 PGO/ThinLTO build with 24 compilation jobs on that host, followed by the focused
-suites, an installed upgrade from release 10 and sandboxed smoke checks. The
-registry copy was verified against the validated package. Root revision
-`1af8b286248cca0f975bf85a6b32edb309c96b2c` contains that build setup; local evidence
-is under `artifacts/production-rpm-publication/` in the workspace that ran it.
+suites, an installed upgrade from release 10 and sandboxed smoke checks, before
+the original project published it. Root revision
+`1af8b286248cca0f975bf85a6b32edb309c96b2c` contains that build setup.
 Choose concurrency from available memory on other machines or when sharing
 resources. Interrupted builds retain completed objects and can resume with a
 different `--jobs` value. ThinLTO linking can have a different memory peak from
@@ -244,7 +257,7 @@ create releases, add package repositories to the host or install software.
 
 The automation follows [the upgrade runbook](upstream-upgrades.md), then builds
 the non-component RPM, performs installed-package validation and publishes through
-this command using the canonical credentials file. It saves both validation and
+this command using the main checkout's `publish.env`. It saves both validation and
 publication receipts in the run's artifact directory.
 
 If no upstream update is eligible, it can process a current validated but
