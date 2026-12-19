@@ -61,6 +61,12 @@ class BuildReadinessTest(unittest.TestCase):
         self.assertEqual(status, 'ready')
         self.assertEqual(len(calls), 1)
 
+    def test_channel_defaults_to_stable_and_allows_explicit_override(self):
+        for args, expected in [([], 'release'), (['--channel', 'dev'], 'dev')]:
+            with self.subTest(args=args):
+                _, calls = self.run_build(args)
+                self.assertEqual(calls[0][calls[0].index('--channel') + 1], expected)
+
     def test_rpm_release_is_forwarded_to_gn(self):
         status, calls = self.run_build(['--rpm-release', '2'])
         self.assertEqual(status, 'ready')

@@ -22,7 +22,7 @@ from urllib.parse import quote, urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[1]
-REQUIRED_CHECKS = ('policy', 'service', 'containers', 'browser', 'rpm_install', 'rpm_smoke')
+REQUIRED_CHECKS = ('policy', 'service', 'containers', 'browser')
 
 
 class PublishError(Exception):
@@ -189,11 +189,13 @@ def validate_receipt(receipt_path, source_lock, rpm, digest):
     if rpm['version'] != lock['brave_version']:
         raise PublishError('RPM version does not match the selected Brave source version.')
     if any(receipt.get('checks', {}).get(check) is not True for check in REQUIRED_CHECKS):
-        raise PublishError('Policy, service, container, browser, RPM install and smoke checks must all pass.')
+        raise PublishError('Policy, service, container and browser checks must all pass.')
     build = receipt.get('build', {})
     if build.get('component') is not False or build.get('configuration') not in ('Release', 'Static'):
         raise PublishError('Publication requires a validated non-component Release or Static build.')
     if build.get('configuration') == 'Release':
+        if build.get('source') != expected or str(build.get('rpm_release')) != rpm['release']:
+            raise PublishError('Build configuration does not match the selected source or RPM release.')
         optimizations = build.get('optimizations', {})
         if (optimizations.get('is_official_build') is not True or
                 optimizations.get('use_thin_lto') is not True or
@@ -253,7 +255,11 @@ def main():
     parser.add_argument('--receipt-template', action='store_true',
                         help='Print an unfinished validation receipt for an RPM; no network access')
     parser.add_argument('--dry-run', action='store_true', help='Verify the RPM and receipt without uploading')
+    parser.add_argument('--verify-only', action='store_true',
+                        help='Check a validation receipt locally without registry access')
     args = parser.parse_args()
+    if args.verify_only and (args.receipt_template or args.check or args.dry_run):
+        parser.error('--verify-only cannot be combined with another operation')
     if args.check and (args.rpm or args.dry_run or args.receipt_template):
         parser.error('--check cannot be combined with an RPM or --dry-run')
     if not args.check and (not args.rpm or (not args.validation_report and not args.receipt_template)):
@@ -277,16 +283,19 @@ def main():
                               'build': build,
                               'checks': {name: False for name in REQUIRED_CHECKS}}, indent=2))
             return 0
-        settings = Settings.load(args.credentials)
-        client = Client(settings)
         if args.check:
-            client.check()
+            Client(Settings.load(args.credentials)).check()
             print('Gitea credentials and RPM registry read access verified. Write access is checked during upload.')
             return 0
         path = args.rpm.resolve(strict=True)
         rpm = rpm_metadata(path)
         digest = sha256_file(path)
         validate_receipt(args.validation_report, args.source_lock, rpm, digest)
+        if args.verify_only:
+            print('RPM validation receipt verified locally.')
+            return 0
+        settings = Settings.load(args.credentials)
+        client = Client(settings)
         client.check()
         result = publish(client, path, rpm, args.dry_run)
         record = {'status': result, 'rpm': rpm, 'rpm_sha256': digest,

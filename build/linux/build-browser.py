@@ -26,10 +26,11 @@ def main():
     parser.add_argument('--jobs', type=int, default=6)
     parser.add_argument('--configuration', choices=['Component', 'Static', 'Release'], default='Component')
     parser.add_argument('--build-dir', help='Output directory name; Release defaults to frankenbrowser-release')
-    parser.add_argument('--channel', choices=['release', 'beta', 'dev', 'nightly'])
+    parser.add_argument('--channel', default='release', choices=['release', 'beta', 'dev', 'nightly'])
     parser.add_argument('--rpm-release', type=int, help='Positive RPM release number')
     parser.add_argument('--target', help='Optional comma-separated Brave build targets')
     parser.add_argument('--build-image', action='store_true')
+    parser.add_argument('--image-only', action='store_true', help='Build the container image and exit')
     parser.add_argument('--verify', action='store_true',
                         help='Build and run all focused workspace suites after the browser')
     parser.add_argument('--full-brave-features', action='store_true',
@@ -45,7 +46,7 @@ def main():
         parser.error('--build-dir must be a simple directory name')
     root = Path(__file__).resolve().parents[2]
     image = 'localhost/frankenbrowser-build:ubuntu24.04'
-    if args.build_image:
+    if args.build_image or args.image_only:
         context = root / 'artifacts/container-build'
         context.mkdir(parents=True, exist_ok=True)
         for source, name in [(root / 'build/linux/Containerfile', 'Containerfile'),
@@ -53,6 +54,8 @@ def main():
                               'install-build-deps.py')]:
             (context / name).write_bytes(source.read_bytes())
         subprocess.run(['podman', 'build', '-t', image, str(context)], check=True)
+        if args.image_only:
+            return 0
     build = ['pnpm', 'run', 'build', args.configuration, '-C', args.build_dir,
              '--gn', 'use_mold:false', '--gn', 'symbol_level:1',
              '--use_remoteexec', 'false', '--ninja', f'j:{args.jobs}']
@@ -61,8 +64,7 @@ def main():
         # Packaged browsers must not abort on diagnostic layout cross-checks.
         build += ['--gn', 'dcheck_always_on:false',
                   '--gn', 'enable_expensive_dchecks:false']
-    if args.channel:
-        build += ['--channel', args.channel]
+    build += ['--channel', args.channel]
     if args.rpm_release is not None:
         build += ['--gn', f'frankenbrowser_rpm_release:{args.rpm_release}']
     if not args.full_brave_features:

@@ -13,163 +13,13 @@ vertical tab strip layout correct with hidden pinned tabs.
 Co-authored-by: Daniel Selinger <d.selinger@sourcy.io>
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- app/brave_command_ids.h                       |    5 +
- app/brave_generated_resources.grd             |   53 +
- app/brave_settings_strings.grdp               |   54 +
- browser/brave_content_browser_client.cc       |    4 +
- ...browser_context_keyed_service_factories.cc |    2 +
- browser/containers/BUILD.gn                   |    1 +
- browser/frankenbrowser/BUILD.gn               |  138 ++
- browser/frankenbrowser/essentials.cc          |  346 ++++
- browser/frankenbrowser/essentials.h           |   55 +
- browser/frankenbrowser/pinned_address.cc      |  176 ++
- browser/frankenbrowser/pinned_address.h       |   72 +
- .../frankenbrowser/workspace_browsertest.cc   | 1701 +++++++++++++++++
- browser/frankenbrowser/workspace_color.cc     |   60 +
- browser/frankenbrowser/workspace_color.h      |   31 +
- .../frankenbrowser/workspace_navigation.cc    |  102 +
- browser/frankenbrowser/workspace_navigation.h |   18 +
- .../workspace_navigation_throttle.cc          |   86 +
- .../workspace_navigation_throttle.h           |   24 +
- .../workspace_service_factory.cc              |  291 +++
- .../workspace_service_factory.h               |   30 +
- browser/frankenbrowser/workspace_tab_utils.cc |   76 +
- browser/frankenbrowser/workspace_tab_utils.h  |   26 +
- browser/history_embeddings/BUILD.gn           |    3 +
- browser/history_embeddings/open_tab_search.cc |   42 +-
- .../brave_content_page/containers.html.ts     |    6 +-
- .../settings/brave_content_page/containers.ts |    7 +
- .../workspace_containers.css                  |  144 ++
- .../workspace_containers.html.ts              |  261 +++
- .../workspace_containers.ts                   |  328 ++++
- browser/resources/settings/sources.gni        |    3 +
- browser/sources.gni                           |    1 +
- browser/ui/BUILD.gn                           |    3 +
- .../ui/brave_browser_command_controller.cc    |   22 +
- browser/ui/browser_commands.cc                |   10 +-
- .../internal/brave_browser_window_features.cc |    4 +-
- browser/ui/color/brave_color_mixer.cc         |    8 +-
- .../darker_theme_color_transform_factory.cc   |   17 +-
- .../darker_theme_color_transform_factory.h    |    6 +
- browser/ui/tabs/BUILD.gn                      |    1 +
- browser/ui/tabs/brave_tab_color_mixer.cc      |   69 +-
- browser/ui/tabs/brave_tab_features.cc         |    2 +
- browser/ui/tabs/brave_tab_menu_model.cc       |  148 ++
- browser/ui/tabs/brave_tab_menu_model.h        |    5 +
- browser/ui/tabs/brave_tab_strip_model.cc      |   23 +-
- browser/ui/tabs/public/brave_tab_features.h   |    7 +
- .../ui/views/frame/brave_browser_widget.cc    |   35 +
- browser/ui/views/frame/brave_browser_widget.h |    9 +
- .../frame/brave_tab_strip_region_view.cc      |    4 +-
- .../brave_browser_view_tabbed_layout_impl.cc  |   29 +-
- browser/ui/views/frame/vertical_tabs/BUILD.gn |    1 +
- .../vertical_tab_strip_region_view.cc         |   51 +-
- .../vertical_tab_strip_region_view.h          |    9 +
- browser/ui/views/page_action/BUILD.gn         |    2 +
- ...titioned_storage_page_action_controller.cc |   61 +-
- ...rtitioned_storage_page_action_controller.h |    3 +
- browser/ui/views/tabs/brave_tab.cc            |   14 +-
- browser/ui/views/tabs/brave_tab_container.cc  |   76 +-
- browser/ui/views/tabs/brave_tab_container.h   |    4 +
- .../tabs/brave_tab_strip_layout_helper.cc     |   15 +-
- .../ui/views/toolbar/brave_toolbar_view.cc    |    4 +-
- browser/ui/views/workspaces/BUILD.gn          |   25 +
- .../ui/views/workspaces/essentials_view.cc    |  621 ++++++
- browser/ui/views/workspaces/essentials_view.h |  112 ++
- .../views/workspaces/save_workspace_dialog.cc |   82 +-
- .../views/workspaces/save_workspace_dialog.h  |    7 +-
- .../workspaces/workspace_color_picker.cc      |  221 +++
- .../views/workspaces/workspace_color_picker.h |   38 +
- .../views/workspaces/workspace_icon_picker.cc |  178 ++
- .../views/workspaces/workspace_icon_picker.h  |   42 +
- .../ui/views/workspaces/workspace_row_view.cc |   34 +-
- .../ui/views/workspaces/workspace_row_view.h  |    8 +-
- .../workspaces/workspace_switcher_view.cc     |  141 ++
- .../workspaces/workspace_switcher_view.h      |   50 +
- .../workspaces_bubble_controller.cc           |   12 +-
- .../workspaces/workspaces_bubble_controller.h |    3 +
- .../workspaces/workspaces_bubble_view.cc      |  186 +-
- .../views/workspaces/workspaces_bubble_view.h |   11 +-
- browser/ui/webui/brave_settings_ui.cc         |   13 +-
- ...ave_settings_localized_strings_provider.cc |   35 +
- .../autocomplete/tab_matcher_desktop.cc       |    8 +
- .../browser/sessions/session_service_base.cc  |   18 +
- .../chrome/browser/tab_contents/tab_util.cc   |   26 +-
- .../browser/ui/browser_live_tab_context.cc    |   13 +
- .../chrome/browser/ui/browser_tabrestore.cc   |   13 +-
- .../browser/ui/navigator/browser_navigator.cc |   11 +-
- .../chrome/browser/ui/tabs/tab_strip_model.cc |    2 +
- .../ui/views/page_action/page_action_view.cc  |    7 +-
- .../tabs/common/horizontal_tab_style_views.cc |    8 +-
- .../ui/views/tabs/tab_strip_layout_helper.cc  |   45 +
- .../tab_search/tab_search_page_handler.cc     |   83 +-
- .../tab_search/tab_search_page_handler.h      |    5 +-
- .../renderer_host/navigation_entry_impl.cc    |    3 +-
- .../content/browser/site_instance_impl.cc     |   13 +-
- .../views/controls/button/md_text_button.cc   |   11 +-
- components/containers/core/browser/BUILD.gn   |    9 +
- .../core/browser/containers_service.cc        |   38 +-
- .../browser/containers_service_unittest.cc    |   37 +
- .../browser/containers_settings_handler.cc    |  229 ++-
- .../browser/containers_settings_handler.h     |   33 +-
- .../containers_settings_handler_unittest.cc   |   15 +
- .../core/browser/prefs_registration.cc        |    2 +
- .../workspace_settings_handler_unittest.cc    |  263 +++
- .../containers/core/mojom/containers.mojom    |   32 +
- ...-autocomplete-tab_matcher_desktop.cc.patch |   16 +
- ...er-ui-navigator-browser_navigator.cc.patch |   14 +-
- ...e-browser-ui-tabs-tab_strip_model.cc.patch |   97 +-
- ...iews-tabs-tab_strip_layout_helper.cc.patch |    5 +-
- ...views-tabs-tab_strip_layout_helper.h.patch |    5 +-
- ...ab_search-tab_search_page_handler.cc.patch |   56 +-
- .../autocomplete/tab_matcher_desktop.cc.yaml  |   14 +
- .../ui/navigator/browser_navigator.cc.yaml    |    4 +-
- .../browser/ui/tabs/tab_strip_model.cc.yaml   |   67 +
- .../tabs/tab_strip_layout_helper.cc.yaml      |    4 +-
- .../views/tabs/tab_strip_layout_helper.h.yaml |    1 +
- .../tab_search_page_handler.cc.yaml           |   25 +
- test/BUILD.gn                                 |    6 +-
- ui/webui/resources/BUILD.gn                   |    1 +
- 117 files changed, 7678 insertions(+), 168 deletions(-)
- create mode 100644 browser/frankenbrowser/BUILD.gn
- create mode 100644 browser/frankenbrowser/essentials.cc
- create mode 100644 browser/frankenbrowser/essentials.h
- create mode 100644 browser/frankenbrowser/pinned_address.cc
- create mode 100644 browser/frankenbrowser/pinned_address.h
- create mode 100644 browser/frankenbrowser/workspace_browsertest.cc
- create mode 100644 browser/frankenbrowser/workspace_color.cc
- create mode 100644 browser/frankenbrowser/workspace_color.h
- create mode 100644 browser/frankenbrowser/workspace_navigation.cc
- create mode 100644 browser/frankenbrowser/workspace_navigation.h
- create mode 100644 browser/frankenbrowser/workspace_navigation_throttle.cc
- create mode 100644 browser/frankenbrowser/workspace_navigation_throttle.h
- create mode 100644 browser/frankenbrowser/workspace_service_factory.cc
- create mode 100644 browser/frankenbrowser/workspace_service_factory.h
- create mode 100644 browser/frankenbrowser/workspace_tab_utils.cc
- create mode 100644 browser/frankenbrowser/workspace_tab_utils.h
- create mode 100644 browser/resources/settings/brave_content_page/workspace_containers.css
- create mode 100644 browser/resources/settings/brave_content_page/workspace_containers.html.ts
- create mode 100644 browser/resources/settings/brave_content_page/workspace_containers.ts
- create mode 100644 browser/ui/views/workspaces/essentials_view.cc
- create mode 100644 browser/ui/views/workspaces/essentials_view.h
- create mode 100644 browser/ui/views/workspaces/workspace_color_picker.cc
- create mode 100644 browser/ui/views/workspaces/workspace_color_picker.h
- create mode 100644 browser/ui/views/workspaces/workspace_icon_picker.cc
- create mode 100644 browser/ui/views/workspaces/workspace_icon_picker.h
- create mode 100644 browser/ui/views/workspaces/workspace_switcher_view.cc
- create mode 100644 browser/ui/views/workspaces/workspace_switcher_view.h
- create mode 100644 chromium_src/chrome/browser/autocomplete/tab_matcher_desktop.cc
- create mode 100644 components/containers/core/browser/workspace_settings_handler_unittest.cc
- create mode 100644 patches/chrome-browser-autocomplete-tab_matcher_desktop.cc.patch
- create mode 100644 rewrite/chrome/browser/autocomplete/tab_matcher_desktop.cc.yaml
-
 diff --git a/app/brave_command_ids.h b/app/brave_command_ids.h
-index 1ff8ca1a1b0..e4a0c9e4ce1 100644
+index cc9b88135cd2e1e712df88525b17e88e55d9866d..a846d2ae9573c2320e3ae86d3ac794a49e667d47 100644
 --- a/app/brave_command_ids.h
 +++ b/app/brave_command_ids.h
-@@ -177,6 +177,11 @@
- #define IDC_NEW_TAB_IN_CONTAINER_8 56478
- #define IDC_NEW_TAB_IN_CONTAINER_9 56479
+@@ -166,6 +166,11 @@
+ // acceleratable so users can assign it a custom keyboard shortcut.
+ #define IDC_BLOCK_ELEMENTS 56470
  
 +#define IDC_FRANKEN_CONTEXT_ESSENTIAL 56480
 +#define IDC_FRANKEN_CONTEXT_PINNED_ADDRESS_RESET 56481
@@ -4644,10 +4494,10 @@ index 07dfd1cee92..244f89ab1dc 100644
        "//brave/browser/ui/tabs:tabs_public",
        "//brave/browser/ui/views/page_action",
 diff --git a/browser/ui/brave_browser_command_controller.cc b/browser/ui/brave_browser_command_controller.cc
-index 87051337f5d..87458a953dd 100644
+index 7ab628ff0c3ed2172034b2c973bedd1696290fa0..febd7c2fd428cd92dff06a2f5d534992218b8178 100644
 --- a/browser/ui/brave_browser_command_controller.cc
 +++ b/browser/ui/brave_browser_command_controller.cc
-@@ -75,6 +75,12 @@
+@@ -70,6 +70,12 @@
  #include "brave/components/ai_chat/core/common/pref_names.h"
  #endif
  
@@ -4660,10 +4510,10 @@ index 87051337f5d..87458a953dd 100644
  #if BUILDFLAG(ENABLE_BRAVE_VPN)
  #include "brave/browser/brave_vpn/brave_vpn_service_factory.h"
  #include "brave/browser/brave_vpn/vpn_utils.h"
-@@ -278,6 +284,22 @@ bool BraveBrowserCommandController::ExecuteCommandWithDispositionAndContext(
-     return true;
-   }
- 
+@@ -262,6 +268,22 @@
+     ui::mojom::WindowOpenDisposition disposition,
+     std::optional<actions::ActionInvocationContext> context,
+     base::TimeTicks time_stamp) {
 +#if BUILDFLAG(ENABLE_CONTAINERS)
 +  if (base::FeatureList::IsEnabled(frankenbrowser::kIsolatedWorkspaces) &&
 +      !browser_->GetProfile()->IsOffTheRecord() &&
@@ -4684,7 +4534,7 @@ index 87051337f5d..87458a953dd 100644
                                      id, *browser_->GetProfile()->GetPrefs())
               ? ExecuteBraveCommandWithDisposition(id, disposition, time_stamp)
 diff --git a/browser/ui/browser_commands.cc b/browser/ui/browser_commands.cc
-index efa9a70c8ad..cf809ae4cea 100644
+index cddaa6d1f080ab3ea5d3639d54f1e54d003ecc18..f7a6bb439235e986a6b76d5e3f482d45e4572f40 100644
 --- a/browser/ui/browser_commands.cc
 +++ b/browser/ui/browser_commands.cc
 @@ -29,6 +29,7 @@
@@ -4694,8 +4544,8 @@ index efa9a70c8ad..cf809ae4cea 100644
 +#include "brave/browser/frankenbrowser/workspace_tab_utils.h"
  #include "brave/browser/ui/bookmark/brave_bookmark_prefs.h"
  #include "brave/browser/ui/focus_mode/focus_mode_controller.h"
- #include "brave/browser/ui/omnibox/clean_link_utils.h"
-@@ -985,7 +986,8 @@ void CloseDuplicatesOfActiveTab(BrowserWindowInterface* browser) {
+ #include "brave/browser/ui/sidebar/sidebar_service_factory.h"
+@@ -963,7 +964,8 @@
  
    for (int i = tsm->count() - 1; i >= 0; --i) {
      // Don't close the active tab.
@@ -4705,7 +4555,7 @@ index efa9a70c8ad..cf809ae4cea 100644
        continue;
      }
  
-@@ -1000,6 +1002,9 @@ bool HasAnyDuplicateTabs(BrowserWindowInterface* browser) {
+@@ -978,6 +980,9 @@
    auto* tsm = browser->tab_strip_model();
    base::flat_set<GURL> urls;
    for (int i = 0; i < tsm->count(); ++i) {
@@ -4715,7 +4565,7 @@ index efa9a70c8ad..cf809ae4cea 100644
      auto* tab = tsm->GetWebContentsAt(i);
      if (urls.contains(tab->GetVisibleURL())) {
        return true;
-@@ -1017,6 +1022,9 @@ void CloseAllDuplicateTabs(BrowserWindowInterface* browser) {
+@@ -995,6 +1000,9 @@
    base::flat_set<GURL> urls;
    std::vector<int> indices;
    for (int i = 0; i < tsm->count(); ++i) {
@@ -4726,18 +4576,18 @@ index efa9a70c8ad..cf809ae4cea 100644
      // Keep the first occurrence of each URL and mark the rest for closing.
      if (!urls.insert(tab->GetVisibleURL()).second) {
 diff --git a/browser/ui/browser_window/internal/brave_browser_window_features.cc b/browser/ui/browser_window/internal/brave_browser_window_features.cc
-index 7e02c65d041..a5e930dc9cf 100644
+index 19e4daee7e0dfa9121e34f774c122008aa341e6c..4ba62abe1115df555b2a8481f94be21123f26e1d 100644
 --- a/browser/ui/browser_window/internal/brave_browser_window_features.cc
 +++ b/browser/ui/browser_window/internal/brave_browser_window_features.cc
-@@ -13,6 +13,7 @@
+@@ -10,6 +10,7 @@
  #include "base/functional/bind.h"
  #include "base/types/to_address.h"
  #include "base/unguessable_token.h"
 +#include "brave/browser/frankenbrowser/workspace_navigation.h"
+ #include "brave/browser/ui/brave_browser_window.h"
  #include "brave/browser/ui/screenshot/screenshot_controller.h"
  #include "brave/browser/ui/sidebar/sidebar_controller.h"
- #include "brave/browser/ui/sidebar/sidebar_utils.h"
-@@ -220,7 +221,8 @@ void BraveBrowserWindowFeatures::InitPostWindowConstruction() {
+@@ -195,7 +196,8 @@
            base::BindRepeating(&screenshot::ShowScreenshotPreviewDialog));
  #endif
  
@@ -4858,11 +4708,11 @@ index 965271a9589..efe222b4a98 100644
  
  #endif  // BRAVE_BROWSER_UI_DARKER_THEME_DARKER_THEME_COLOR_TRANSFORM_FACTORY_H_
 diff --git a/browser/ui/tabs/BUILD.gn b/browser/ui/tabs/BUILD.gn
-index c0a94fec73a..da609fa9051 100644
+index b3ff7efab4b2f1f97c6d5fc333f2c6523ec262f5..73557ea5b57a330128b3cf154cd5ac28a739b2a3 100644
 --- a/browser/ui/tabs/BUILD.gn
 +++ b/browser/ui/tabs/BUILD.gn
-@@ -95,6 +95,7 @@ if (!is_android) {
-       "//brave/browser/brave_origin",
+@@ -83,6 +83,7 @@
+       "//brave/browser:tab_helpers_header",
        "//brave/browser/brave_shields",
        "//brave/browser/drag_drop",
 +      "//brave/browser/frankenbrowser:workspaces",
@@ -5021,10 +4871,10 @@ index 09f5ff9e3d4..0f0ad145e1f 100644
    // contents, so Brave's helpers are re-attached to it on discard.
    will_discard_contents_subscription_ =
 diff --git a/browser/ui/tabs/brave_tab_menu_model.cc b/browser/ui/tabs/brave_tab_menu_model.cc
-index 0d3511d69ce..f1ccb4b0726 100644
+index 3729c4275123f9b0086df3b11b28dbe329528123..d09e737167a0455e308dfb816c503933660834c1 100644
 --- a/browser/ui/tabs/brave_tab_menu_model.cc
 +++ b/browser/ui/tabs/brave_tab_menu_model.cc
-@@ -11,15 +11,23 @@
+@@ -11,14 +11,22 @@
  #include "base/check.h"
  #include "base/feature_list.h"
  #include "brave/browser/containers/containers_service_factory.h"
@@ -5033,7 +4883,6 @@ index 0d3511d69ce..f1ccb4b0726 100644
 +#include "brave/browser/frankenbrowser/workspace_service_factory.h"
 +#include "brave/browser/frankenbrowser/workspace_tab_utils.h"
  #include "brave/browser/ui/browser_commands.h"
- #include "brave/browser/ui/sidebar/sidebar_utils.h"
  #include "brave/browser/ui/tabs/brave_split_tab_menu_model.h"
  #include "brave/browser/ui/tabs/brave_tab_strip_model.h"
  #include "brave/browser/ui/tabs/public/vertical_tab_controller.h"
@@ -5048,7 +4897,7 @@ index 0d3511d69ce..f1ccb4b0726 100644
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "chrome/browser/ui/tabs/features.h"
  #include "chrome/browser/ui/tabs/tab_menu_model_delegate.h"
-@@ -37,6 +45,47 @@
+@@ -36,6 +44,47 @@
  #include "brave/components/containers/core/common/features.h"
  #endif  // BUILDFLAG(ENABLE_CONTAINERS)
  
@@ -5096,7 +4945,7 @@ index 0d3511d69ce..f1ccb4b0726 100644
  BraveTabMenuModel::BraveTabMenuModel(
      ui::SimpleMenuModel::Delegate* delegate,
      TabMenuModelDelegate* tab_menu_model_delegate,
-@@ -45,6 +94,7 @@ BraveTabMenuModel::BraveTabMenuModel(
+@@ -44,6 +93,7 @@
      : TabMenuModel(delegate, tab_menu_model_delegate, tab_strip_model, index) {
    auto* tab = tab_strip_model->GetTabAtIndex(index);
    CHECK(tab);
@@ -5104,7 +4953,7 @@ index 0d3511d69ce..f1ccb4b0726 100644
    auto* browser_window = tab->GetBrowserWindowInterface();
    CHECK(browser_window);
  
-@@ -57,10 +107,108 @@ BraveTabMenuModel::BraveTabMenuModel(
+@@ -56,9 +106,107 @@
    auto indices = model->GetTabIndicesForCommandAt(index);
    all_muted_ = model->GetAllTabsMuted(indices);
    Build(browser_window, tab_strip_model, index, indices);
@@ -5136,7 +4985,7 @@ index 0d3511d69ce..f1ccb4b0726 100644
  }
  
  BraveTabMenuModel::~BraveTabMenuModel() = default;
- 
++
 +bool BraveTabMenuModel::IsEnabledAt(size_t index) const {
 +  const int command_id = GetCommandIdAt(index);
 +  if (command_id == IDC_FRANKEN_CONTEXT_PINNED_TAB_UNLOAD) {
@@ -5209,10 +5058,9 @@ index 0d3511d69ce..f1ccb4b0726 100644
 +    }
 +  }
 +}
-+
+ 
  int BraveTabMenuModel::GetRestoreTabCommandStringId() const {
    int id = IDS_RESTORE_TAB;
- 
 diff --git a/browser/ui/tabs/brave_tab_menu_model.h b/browser/ui/tabs/brave_tab_menu_model.h
 index aaf3222bf30..ceba7a0d707 100644
 --- a/browser/ui/tabs/brave_tab_menu_model.h
@@ -5244,7 +5092,7 @@ index aaf3222bf30..ceba7a0d707 100644
  #if BUILDFLAG(ENABLE_CONTAINERS)
    std::unique_ptr<containers::ContainersMenuModel::Delegate>
 diff --git a/browser/ui/tabs/brave_tab_strip_model.cc b/browser/ui/tabs/brave_tab_strip_model.cc
-index 85d27bf95d4..6188d99a862 100644
+index 39b6591bf526a5a7aa2b4305042633c50c2981a8..1c3c17579bd3aebd803e45d5e50bfeee3218c07f 100644
 --- a/browser/ui/tabs/brave_tab_strip_model.cc
 +++ b/browser/ui/tabs/brave_tab_strip_model.cc
 @@ -12,6 +12,7 @@
@@ -5252,10 +5100,10 @@ index 85d27bf95d4..6188d99a862 100644
  
  #include "base/containers/span.h"
 +#include "brave/browser/frankenbrowser/workspace_tab_utils.h"
+ #include "brave/browser/ui/brave_browser_window.h"
  #include "brave/browser/ui/tabs/brave_tab_prefs.h"
  #include "brave/browser/ui/tabs/brave_tree_tab_strip_collection_delegate.h"
- #include "brave/browser/ui/tabs/public/tab_cycling_controller.h"
-@@ -157,10 +158,19 @@ void BraveTabStripModel::SelectMRUTab(TabRelativeDirection direction,
+@@ -140,6 +141,10 @@
      return;
    }
  
@@ -5264,6 +5112,10 @@ index 85d27bf95d4..6188d99a862 100644
 +           !frankenbrowser::IsWorkspaceTabVisible(this, index);
 +  });
    if (mru_cycle_list_.empty()) {
+     // Start cycling
+ 
+@@ -151,7 +156,12 @@
+ 
      // Create a list of tab indexes sorted by time of last activation
      for (int i = 0; i < count(); ++i) {
 -      mru_cycle_list_.push_back(i);
@@ -5276,7 +5128,7 @@ index 85d27bf95d4..6188d99a862 100644
      }
  
      std::sort(mru_cycle_list_.begin(), mru_cycle_list_.end(),
-@@ -192,7 +202,11 @@ void BraveTabStripModel::StopMRUCycling() {
+@@ -182,7 +192,11 @@
  }
  
  std::vector<int> BraveTabStripModel::GetTabIndicesForCommandAt(int tab_index) {
@@ -5289,15 +5141,16 @@ index 85d27bf95d4..6188d99a862 100644
  }
  
  bool BraveTabStripModel::GetAllTabsMuted(
-@@ -206,8 +220,11 @@ void BraveTabStripModel::CloseTabs(base::span<int> indices,
+@@ -196,8 +210,11 @@
                                     uint32_t close_types) {
    std::vector<content::WebContents*> contentses;
    for (const auto& index : indices) {
 -    contentses.push_back(GetWebContentsAt(index));
+-  }
 +    if (frankenbrowser::IsWorkspaceTabVisible(this, index)) {
 +      contentses.push_back(GetWebContentsAt(index));
 +    }
-   }
++  }
 +  frankenbrowser::EnsureWorkspaceReplacementTabs(this, contentses);
    TabStripModel::CloseTabs(contentses, close_types);
  }
@@ -5328,7 +5181,7 @@ index b6ef92783b0..87fcd45189c 100644
    // for the upload flow.
    std::unique_ptr<image_metadata_stripper::FileUploadController>
 diff --git a/browser/ui/views/frame/brave_browser_widget.cc b/browser/ui/views/frame/brave_browser_widget.cc
-index b364e351c73..7a46fd298fa 100644
+index 3246e22574f29131ddb2e42b482a560dcf45dbdb..22c4ae5e851fe495dd63a7466c0cc31e751d2793 100644
 --- a/browser/ui/views/frame/brave_browser_widget.cc
 +++ b/browser/ui/views/frame/brave_browser_widget.cc
 @@ -5,12 +5,16 @@
@@ -5345,10 +5198,10 @@ index b364e351c73..7a46fd298fa 100644
  #include "brave/browser/ui/tabs/shared_pinned_tab_service_factory.h"
  #include "brave/browser/ui/views/frame/brave_browser_root_view.h"
 +#include "brave/components/frankenbrowser/workspaces/workspace_service.h"
+ #include "brave/browser/ui/views/frame/brave_browser_view.h"
  #include "chrome/browser/profiles/profile.h"
  #include "chrome/browser/ui/tabs/features.h"
- #include "chrome/browser/ui/views/frame/browser_view.h"
-@@ -26,6 +30,23 @@ BraveBrowserWidget::BraveBrowserWidget(BrowserView* browser_view)
+@@ -27,6 +31,23 @@
        view_->browser()->GetProfile()->IsEnterpriseIsolatedModeProfile()) {
      theme_supplier_ = base::MakeRefCounted<BravePrivateWindowThemeSupplier>(
          !view_->browser()->GetProfile()->IsTor());
@@ -5372,7 +5225,7 @@ index b364e351c73..7a46fd298fa 100644
    }
  }
  
-@@ -91,5 +112,19 @@ ui::ColorProviderKey BraveBrowserWidget::GetColorProviderKey() const {
+@@ -98,5 +119,19 @@
      }
    }
  
@@ -5598,10 +5451,10 @@ index 04b26010013..21d9c43bea8 100644
  
  void BraveVerticalTabStripRegionView::ResetExpandedWidth() {
 diff --git a/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h b/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h
-index da87f6fde1a..7dbda9a9b87 100644
+index 89a10b254290a4a03d9ba189ef757183244d5b7d..c88d9b5693d1d5fd909b3f14bedb901582ef472d 100644
 --- a/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h
 +++ b/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h
-@@ -36,6 +36,8 @@ class BrowserView;
+@@ -36,6 +36,8 @@
  class BrowserWindowInterface;
  class FullscreenController;
  class TabStyle;
@@ -5610,7 +5463,7 @@ index da87f6fde1a..7dbda9a9b87 100644
  
  // Wraps TabStripRegion and show it vertically.
  class BraveVerticalTabStripRegionView : public views::View,
-@@ -97,6 +99,10 @@ class BraveVerticalTabStripRegionView : public views::View,
+@@ -97,6 +99,10 @@
  
    void ResetExpandedWidth();
    bool IsMenuShowing() const;
@@ -5619,18 +5472,18 @@ index da87f6fde1a..7dbda9a9b87 100644
 +  }
 +  EssentialsView* essentials_for_testing() const { return essentials_; }
  
-   // Handles a mouse move event from the browser-wide mouse move monitor.
-   // Shows the vertical tab strip when the mouse moves around the hot corner
-@@ -143,6 +149,8 @@ class BraveVerticalTabStripRegionView : public views::View,
+   void ListenFullscreenChanges();
+   void StopListeningFullscreenChanges();
+@@ -146,6 +152,8 @@
        ui::mojom::MenuSourceType source_type) override;
  
   private:
 +  raw_ptr<EssentialsView> essentials_ = nullptr;
 +  int GetEssentialsHeight() const;
+   FRIEND_TEST_ALL_PREFIXES(VerticalTabStripBrowserTest, VisualState);
    FRIEND_TEST_ALL_PREFIXES(VerticalTabStripBrowserTest, ExpandedState);
    FRIEND_TEST_ALL_PREFIXES(VerticalTabStripBrowserTest, ExpandedWidth);
-   FRIEND_TEST_ALL_PREFIXES(VerticalTabStripBrowserTest,
-@@ -229,6 +237,7 @@ class BraveVerticalTabStripRegionView : public views::View,
+@@ -233,6 +241,7 @@
  
    // New tab button created for vertical tabs
    raw_ptr<BraveNewTabButton> new_tab_button_ = nullptr;
@@ -8247,18 +8100,18 @@ index 61f8141340a..091400e6897 100644
  }
  #endif  // BUILDFLAG(ENABLE_CONTAINERS)
 diff --git a/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc b/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
-index 46879e8de20..6f574df94e5 100644
+index 778d64b3e15e616341cb2f0d6b21e3ebd6a7d15c..da2bbddacf45451845586e3add2c5641983ef032 100644
 --- a/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
 +++ b/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
-@@ -33,6 +33,7 @@
+@@ -32,6 +32,7 @@
+ #include "brave/components/constants/webui_url_constants.h"
  #include "brave/components/containers/buildflags/buildflags.h"
  #include "brave/components/email_aliases/buildflags/buildflags.h"
- #include "brave/components/extension_malware_blocklist/common/features.h"
 +#include "brave/components/frankenbrowser/workspaces/features.h"
  #include "brave/components/local_ai/buildflags/buildflags.h"
  #include "brave/components/playlist/core/common/buildflags/buildflags.h"
  #include "brave/components/psst/buildflags/buildflags.h"
-@@ -1287,6 +1288,40 @@ void BraveAddCommonStrings(content::WebUIDataSource* html_source,
+@@ -1280,6 +1281,40 @@
  
  #if BUILDFLAG(ENABLE_CONTAINERS)
    html_source->AddLocalizedStrings(webui::kContainersStrings);
@@ -8579,10 +8432,10 @@ index a940bba0a96..1176a54d70a 100644
  
      gfx::ScopedCanvas scoped_canvas(canvas);
 diff --git a/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc b/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc
-index 44ea7436034..6e6df8205e7 100644
+index 57f79468b0c1a1389110e4c7ad7f3c93753141a4..6e6df8205e7420e0c327184d9aed352e8e1c1854 100644
 --- a/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc
 +++ b/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc
-@@ -6,7 +6,12 @@
+@@ -6,27 +6,22 @@
  #include "chrome/browser/ui/views/tabs/tab_strip_layout_helper.h"
  
  #include "base/check.h"
@@ -8590,14 +8443,54 @@ index 44ea7436034..6e6df8205e7 100644
 +#include "brave/browser/frankenbrowser/workspace_navigation.h"
 +#include "brave/browser/frankenbrowser/workspace_tab_utils.h"
  #include "brave/browser/ui/views/tabs/brave_tab_strip.h"
+-
+-#define CalculateTabBounds                                      \
+-  use_vertical_tabs_&& FillGroupInfo(tab_widths) &&             \
+-          FillNestingInfo(tab_widths)                           \
+-      ? tabs::CalculateVerticalTabBounds(                       \
+-            tab_widths, available_width,                        \
+-            GetBraveTabStrip() -> ShouldShowPinnedTabsInGrid()) \
+-      : CalculateTabBounds
 +#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 +#include "chrome/browser/ui/tabs/tab_strip_model.h"
  
  #include <chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc>
  
-@@ -44,3 +49,43 @@ void TabStripLayoutHelper::FillNestingInfo(
+-#undef CalculateTabBounds
+-
+-BraveTabStrip* TabStripLayoutHelper::GetBraveTabStrip() const {
++BraveTabStrip* TabStripLayoutHelper::GetBraveTabStrip() {
+   return static_cast<BraveTabStrip*>(tab_strip_.get());
+ }
+ 
+ // Unfortunately, TabStripLayout::TabSlot is declared and defined in the .cc
+ // file, we can't move this method out of this file.
+-bool TabStripLayoutHelper::FillGroupInfo(
++void TabStripLayoutHelper::FillGroupInfo(
+     std::vector<TabWidthConstraints>& tab_widths) {
+   DCHECK(use_vertical_tabs_)
+       << "Must be called only when |use_vertical_tabs_| is true";
+@@ -37,13 +32,12 @@
+         slots_.at(i).type == TabSlotView::ViewType::kTab &&
+         slots_.at(i).view->group().has_value());
+   }
+-  return true;
+ }
+ 
+-bool TabStripLayoutHelper::FillNestingInfo(
++void TabStripLayoutHelper::FillNestingInfo(
+     std::vector<TabWidthConstraints>& tab_widths) {
+   if (!use_vertical_tabs_ || !use_tree_tabs_) {
+-    return true;
++    return;
+   }
+ 
+   for (int i = 0; i < static_cast<int>(slots_.size()); i++) {
+@@ -54,5 +48,44 @@
+       tab_width.state().set_open(TabOpen::kClosed);
      }
    }
+-  return true;
  }
 +
 +// Hides tabs and groups of other workspaces, and live Essentials in vertical
@@ -8639,8 +8532,58 @@ index 44ea7436034..6e6df8205e7 100644
 +    }
 +  }
 +}
+diff --git a/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h b/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
+index 7d91480834c0db0165f84c45f686cc39419e762b..8f47a005e35ad91272b2b5e5bbbeb4264eb0ca67 100644
+--- a/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
++++ b/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
+@@ -10,45 +10,6 @@
+ 
+ class BraveTabStrip;
+ 
+-// As TabStripLayoutHelper's destructor is not virtual, it'd be safer not to
+-// make virtual methods and child class of it
+-#define UpdateIdealBounds                                             \
+-  UnUsed() {                                                          \
+-    return {};                                                        \
+-  }                                                                   \
+-  void set_use_vertical_tabs(bool vertical) {                         \
+-    use_vertical_tabs_ = vertical;                                    \
+-  }                                                                   \
+-  void set_tab_strip(TabStrip* tab_strip) {                           \
+-    tab_strip_ = tab_strip;                                           \
+-  }                                                                   \
+-  void set_use_tree_tabs(bool tree) {                                 \
+-    use_tree_tabs_ = tree;                                            \
+-  }                                                                   \
+-                                                                      \
+- private:                                                             \
+-  friend class BraveTabContainer;                                     \
+-  bool FillGroupInfo(std::vector<TabWidthConstraints>& tab_widths);   \
+-  bool FillNestingInfo(std::vector<TabWidthConstraints>& tab_widths); \
+-  BraveTabStrip* GetBraveTabStrip() const;                            \
+-  bool use_vertical_tabs_ = false;                                    \
+-  bool use_tree_tabs_ = false;                                        \
+-  raw_ptr<TabStrip> tab_strip_ = nullptr;                             \
+-                                                                      \
+- public:                                                              \
+-  int UpdateIdealBounds
+-
+-// Add non-const version of group_header_ideal_bounds()
+-#define group_header_ideal_bounds()                                          \
+-  group_header_ideal_bounds_Unused();                                        \
+-  std::map<tab_groups::TabGroupId, gfx::Rect>& group_header_ideal_bounds() { \
+-    return group_header_ideal_bounds_;                                       \
+-  }                                                                          \
+-  const std::map<tab_groups::TabGroupId, gfx::Rect>& group_header_ideal_bounds()
+-
+ #include <chrome/browser/ui/views/tabs/tab_strip_layout_helper.h>  // IWYU pragma: export
+ 
+-#undef group_header_ideal_bounds
+-#undef UpdateIdealBounds
+-
+ #endif  // BRAVE_CHROMIUM_SRC_CHROME_BROWSER_UI_VIEWS_TABS_TAB_STRIP_LAYOUT_HELPER_H_
 diff --git a/chromium_src/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc b/chromium_src/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc
-index e72d86552cd..a163822f06f 100644
+index 72b4f9598dde9007937a9937d240fb7944a4fa9e..fc583090ebce866822f8591c293360f272e6e08f 100644
 --- a/chromium_src/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc
 +++ b/chromium_src/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc
 @@ -5,8 +5,10 @@
@@ -8671,10 +8614,11 @@ index e72d86552cd..a163822f06f 100644
  #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
  #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
  #include "chrome/browser/ui/navigator/browser_navigator_params.h"
-@@ -58,6 +65,62 @@
+@@ -58,9 +65,63 @@
  #include "brave/components/history_embeddings/core/history_embeddings_search.h"
  #endif  // BUILDFLAG(ENABLE_LOCAL_AI)
  
+-#define TabSearchPageHandler TabSearchPageHandler_ChromiumImpl
 +namespace {
 +
 +bool IsWorkspaceSearchTabVisible(tabs::TabInterface* tab) {
@@ -8732,9 +8676,11 @@ index e72d86552cd..a163822f06f 100644
 +}  // namespace
 +
  #include <chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc>
+-#undef TabSearchPageHandler
  
  TabSearchPageHandler::TabSearchPageHandler(
-@@ -73,6 +136,15 @@ TabSearchPageHandler::TabSearchPageHandler(
+     mojo::PendingReceiver<tab_search::mojom::PageHandler> receiver,
+@@ -75,6 +136,15 @@
                                          webui_controller,
                                          metrics_reporter,
                                          log_metrics) {
@@ -8750,18 +8696,18 @@ index e72d86552cd..a163822f06f 100644
  #if BUILDFLAG(ENABLE_AI_CHAT)
    Profile* profile = Profile::FromWebUI(web_ui_);
    brave_pref_change_registrar_.Init(profile->GetPrefs());
-@@ -86,6 +158,10 @@ TabSearchPageHandler::TabSearchPageHandler(
+@@ -87,6 +157,10 @@
+ }
  
  TabSearchPageHandler::~TabSearchPageHandler() = default;
- 
++
 +void TabSearchPageHandler::OnWorkspaceChanged() {
 +  NotifyTabsChanged();
 +}
-+
+ 
  #if BUILDFLAG(ENABLE_AI_CHAT)
  void TabSearchPageHandler::OnTabOrganizationFeaturePrefChanged(
-     Profile* profile) {
-@@ -201,10 +277,9 @@ tab_search::mojom::ErrorPtr TabSearchPageHandler::GetError(
+@@ -203,10 +277,9 @@
      bool is_premium = ai_chat_service->IsPremiumStatus();
      int message_id = IDS_CHAT_UI_RATE_LIMIT_REACHED_DESC;
      if (is_premium) {
@@ -9885,17 +9831,17 @@ index 531e2e88a77..e56ae29bb05 100644
             tab_to_insert->set_opener(tabs::TabInterface::MaybeGetFromContents(
                 params->source_contents));
 diff --git a/patches/chrome-browser-ui-tabs-tab_strip_model.cc.patch b/patches/chrome-browser-ui-tabs-tab_strip_model.cc.patch
-index 88158b16a66..3f8660e0c34 100644
+index 46942557f265b5d383ccec234e8c82c964b2c65a..36b4055ca38fd51774560403712b04079b031bb4 100644
 --- a/patches/chrome-browser-ui-tabs-tab_strip_model.cc.patch
 +++ b/patches/chrome-browser-ui-tabs-tab_strip_model.cc.patch
 @@ -1,5 +1,5 @@
  diff --git a/chrome/browser/ui/tabs/tab_strip_model.cc b/chrome/browser/ui/tabs/tab_strip_model.cc
--index 071f2205482f268cff433e7ba4174c140cdecaa4..1adcb2b4c2343a8c904d5ff29c095adebba40b49 100644
-+index 071f2205482f268cff433e7ba4174c140cdecaa4..660a982813a7747329bfcdd2442591b8245532e6 100644
+-index 071f2205482f268cff433e7ba4174c140cdecaa4..ccc2bc447060655089d2ab6d5a799aac034b05dd 100644
++index 071f2205482f268cff433e7ba4174c140cdecaa4..88f8d92304b0fea056023df02fb22bd4160c0e9b 100644
  --- a/chrome/browser/ui/tabs/tab_strip_model.cc
  +++ b/chrome/browser/ui/tabs/tab_strip_model.cc
  @@ -197,6 +197,15 @@ void RecordToggleFocusGroupMetrics(bool is_unfocus,
-@@ -42,7 +42,37 @@ index 071f2205482f268cff433e7ba4174c140cdecaa4..1adcb2b4c2343a8c904d5ff29c095ade
+@@ -42,7 +42,37 @@
         owned_tabs_and_collections.emplace_back(DetachTabWithReasonAt(
             index, TabRemovedReason::kInsertedIntoOtherTabStrip,
             tabs::TabInterface::DetachReason::kInsertIntoOtherWindow));
@@ -9934,7 +9880,7 @@ index 88158b16a66..3f8660e0c34 100644
     if (ui::PageTransitionTypeIncludingQualifiersIs(transition,
                                                     ui::PAGE_TRANSITION_TYPED) &&
         index == count()) {
-@@ -50,7 +80,7 @@ index 071f2205482f268cff433e7ba4174c140cdecaa4..1adcb2b4c2343a8c904d5ff29c095ade
+@@ -50,7 +80,7 @@
       // Also, any tab opened at the end of the TabStrip with a "TYPED"
       // transition inherit opener as well. This covers the cases where the user
       // creates a New Tab (e.g. Ctrl+T, or clicks the New Tab button), or types
@@ -9943,7 +9889,7 @@ index 88158b16a66..3f8660e0c34 100644
     }
   
     switch (command_id) {
-@@ -66,7 +96,7 @@ index 071f2205482f268cff433e7ba4174c140cdecaa4..1adcb2b4c2343a8c904d5ff29c095ade
+@@ -66,7 +96,7 @@
       case CommandNewTabToRight:
       case CommandCloseTab:
         return true;
@@ -9952,7 +9898,7 @@ index 88158b16a66..3f8660e0c34 100644
       MaybeActivateBrowserWindow(delegate());
     }
     switch (command_id) {
-@@ -82,7 +112,49 @@ index 071f2205482f268cff433e7ba4174c140cdecaa4..1adcb2b4c2343a8c904d5ff29c095ade
+@@ -82,7 +112,49 @@
       case CommandNewTabToRight: {
         base::UmaHistogramCounts1000(
             "Tab.ContextMenu.NewTabToRight.SelectedTabsCount",
@@ -10003,7 +9949,7 @@ index 88158b16a66..3f8660e0c34 100644
   
   std::pair<std::optional<int>, std::optional<int>>
   TabStripModel::GetAdjacentTabsAfterSelectedMove(
-@@ -91,7 +163,7 @@ index 071f2205482f268cff433e7ba4174c140cdecaa4..1adcb2b4c2343a8c904d5ff29c095ade
+@@ -91,7 +163,7 @@
       int destination_index) {
     const int pinned_tab_count = IndexOfFirstNonPinnedTab();
     const std::vector<int> pinned_selected_indices = GetSelectedPinnedTabs();
@@ -10012,7 +9958,7 @@ index 88158b16a66..3f8660e0c34 100644
     }
   
     tabs::TabInterface* old_active_tab = GetActiveTab();
-@@ -103,3 +175,16 @@ index 071f2205482f268cff433e7ba4174c140cdecaa4..1adcb2b4c2343a8c904d5ff29c095ade
+@@ -103,3 +175,16 @@
     selection_model_.InvalidateListSelectionModel(base::PassKey<TabStripModel>());
   
     // Start computing selection change after updating the indices in
@@ -10030,64 +9976,240 @@ index 88158b16a66..3f8660e0c34 100644
 + 
 + std::vector<std::pair<int, int>> TabStripModel::CalculateIncrementalTabMoves(
 diff --git a/patches/chrome-browser-ui-views-tabs-tab_strip_layout_helper.cc.patch b/patches/chrome-browser-ui-views-tabs-tab_strip_layout_helper.cc.patch
-index 1497334aa28..55d8e75b79c 100644
---- a/patches/chrome-browser-ui-views-tabs-tab_strip_layout_helper.cc.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..55d8e75b79cc72db80cac11b8bfdfb80fbfd2c9b
+--- /dev/null
 +++ b/patches/chrome-browser-ui-views-tabs-tab_strip_layout_helper.cc.patch
-@@ -1,11 +1,12 @@
- diff --git a/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc b/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc
--index 79f3ac07f2f1831df5cadf3b9bf359d30703c684..04d0bc2b91d1ee5c0dc3f026a5be8961d30a4428 100644
+@@ -0,0 +1,19 @@
++diff --git a/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc b/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc
 +index 79f3ac07f2f1831df5cadf3b9bf359d30703c684..2947a9c29b2fbe8536c25222f6218ca890daf91b 100644
- --- a/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc
- +++ b/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc
--@@ -280,6 +280,13 @@ TabStripLayoutHelper::CalculateIdealBounds(std::optional<int> available_width) {
++--- a/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc
+++++ b/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc
 +@@ -280,6 +280,14 @@ TabStripLayoutHelper::CalculateIdealBounds(std::optional<int> available_width) {
-      tab_widths.emplace_back(state, size_info);
-    }
-  
++     tab_widths.emplace_back(state, size_info);
++   }
++ 
 ++  FillWorkspaceInfo(tab_widths);
- +  if (use_vertical_tabs_) {
- +    FillGroupInfo(tab_widths);
- +    FillNestingInfo(tab_widths);
+++  if (use_vertical_tabs_) {
+++    FillGroupInfo(tab_widths);
+++    FillNestingInfo(tab_widths);
+++    return tabs::CalculateVerticalTabBounds(
+++        tab_widths, available_width,
+++        GetBraveTabStrip()->ShouldShowPinnedTabsInGrid());
+++  }
++   return CalculateTabBounds(tab_widths, available_width);
++ }
++ 
 diff --git a/patches/chrome-browser-ui-views-tabs-tab_strip_layout_helper.h.patch b/patches/chrome-browser-ui-views-tabs-tab_strip_layout_helper.h.patch
-index bbedc77503d..c62bd8fa21e 100644
---- a/patches/chrome-browser-ui-views-tabs-tab_strip_layout_helper.h.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..c62bd8fa21e16998f2ad53c3159650c0897a7262
+--- /dev/null
 +++ b/patches/chrome-browser-ui-views-tabs-tab_strip_layout_helper.h.patch
-@@ -1,8 +1,8 @@
- diff --git a/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h b/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
--index 00515dfa66b5efc6a796b533f3394657d4d63820..034ffb3fcd52ddca45c35a60a0d119976b7f128e 100644
+@@ -0,0 +1,31 @@
++diff --git a/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h b/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
 +index 00515dfa66b5efc6a796b533f3394657d4d63820..c9ac8e30f2c470d2d778f4dfcf114843688c3f76 100644
- --- a/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
- +++ b/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
--@@ -103,7 +103,25 @@ class TabStripLayoutHelper {
++--- a/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
+++++ b/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
 +@@ -103,7 +103,26 @@ class TabStripLayoutHelper {
-    // `group_headers`. Returns the total width occupied by the new ideal bounds.
-    int UpdateIdealBounds(int available_width);
-  
-@@ -16,6 +16,7 @@ index 00515dfa66b5efc6a796b533f3394657d4d63820..034ffb3fcd52ddca45c35a60a0d11997
- +  BraveTabStrip* GetBraveTabStrip();
- +
- + protected:
++   // `group_headers`. Returns the total width occupied by the new ideal bounds.
++   int UpdateIdealBounds(int available_width);
++ 
+++  void set_use_vertical_tabs(bool vertical) { use_vertical_tabs_ = vertical; }
+++  void set_tab_strip(TabStrip* tab_strip) { tab_strip_ = tab_strip; }
+++  void set_use_tree_tabs(bool tree) { use_tree_tabs_ = tree; }
+++
+++  std::map<tab_groups::TabGroupId, gfx::Rect>& group_header_ideal_bounds() {
+++    return group_header_ideal_bounds_;
+++  }
+++  BraveTabStrip* GetBraveTabStrip();
+++
+++ protected:
 ++  void FillWorkspaceInfo(std::vector<TabWidthConstraints>& tab_widths);
- +  void FillGroupInfo(std::vector<TabWidthConstraints>& tab_widths);
- +  void FillNestingInfo(std::vector<TabWidthConstraints>& tab_widths);
- +
+++  void FillGroupInfo(std::vector<TabWidthConstraints>& tab_widths);
+++  void FillNestingInfo(std::vector<TabWidthConstraints>& tab_widths);
+++
+++  bool use_vertical_tabs_ = false;
+++  bool use_tree_tabs_ = false;
+++  raw_ptr<TabStrip> tab_strip_ = nullptr;
+++
++  private:
+++  friend class BraveTabContainer;
++   struct TabSlot;
++ 
++   // Calculates the bounds each tab should occupy, subject to the provided
 diff --git a/patches/chrome-browser-ui-webui-tab_search-tab_search_page_handler.cc.patch b/patches/chrome-browser-ui-webui-tab_search-tab_search_page_handler.cc.patch
-index b1f9628dc27..0fc96cff693 100644
---- a/patches/chrome-browser-ui-webui-tab_search-tab_search_page_handler.cc.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..0fc96cff69396fd528287264ad94b185f241ddad
+--- /dev/null
 +++ b/patches/chrome-browser-ui-webui-tab_search-tab_search_page_handler.cc.patch
-@@ -1,5 +1,5 @@
- diff --git a/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc b/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc
--index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883bf6d9d72 100644
+@@ -0,0 +1,348 @@
++diff --git a/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc b/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc
 +index 70cab54616a941c58ecc2839bbb321bff334816a..7281ea9a0c6bca8407a9838b4b0721daf52f4231 100644
- --- a/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc
- +++ b/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc
- @@ -171,7 +171,7 @@ tab_search::mojom::SplitTabLayout GetMojoSplitLayout(
-@@ -165,8 +165,13 @@ index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883
-    auto profile_data = tab_search::mojom::ProfileData::New();
-  
-    std::set<DedupKey> tab_dedup_keys;
--@@ -507,7 +507,7 @@ tab_search::mojom::ProfileDataPtr TabSearchPageHandler::CreateProfileData() {
--   return profile_data;
++--- a/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc
+++++ b/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc
++@@ -171,7 +171,7 @@ tab_search::mojom::SplitTabLayout GetMojoSplitLayout(
++ 
++ }  // namespace
++ 
++-TabSearchPageHandler::TabSearchPageHandler(
+++TabSearchPageHandler_ChromiumImpl::TabSearchPageHandler_ChromiumImpl(
++     mojo::PendingReceiver<tab_search::mojom::PageHandler> receiver,
++     mojo::PendingRemote<tab_search::mojom::Page> page,
++     content::WebUI* web_ui,
++@@ -188,20 +188,20 @@ TabSearchPageHandler::TabSearchPageHandler(
++       debounce_timer_(std::make_unique<base::RetainingOneShotTimer>(
++           FROM_HERE,
++           kTabsChangeDelay,
++-          base::BindRepeating(&TabSearchPageHandler::NotifyTabsChanged,
+++          base::BindRepeating(&TabSearchPageHandler_ChromiumImpl::NotifyTabsChanged,
++                               base::Unretained(this)))),
++       log_metrics_(log_metrics),
++       browser_window_changed_subscription_(
++           webui::RegisterBrowserWindowInterfaceChanged(
++               web_ui->GetWebContents(),
++               base::BindRepeating(
++-                  &TabSearchPageHandler::BrowserWindowInterfaceChanged,
+++                  &TabSearchPageHandler_ChromiumImpl::BrowserWindowInterfaceChanged,
++                   base::Unretained(this)))),
++       aggregator_(std::make_unique<tabs_api::TabStripServiceAggregator>(
++           std::make_unique<tabs_api::BrowserTabStripServiceTracker>(
++               profile_,
++               base::BindRepeating(&ShouldTrackBrowser, profile_)),
++-          base::BindRepeating(&TabSearchPageHandler::OnTabEvents,
+++          base::BindRepeating(&TabSearchPageHandler_ChromiumImpl::OnTabEvents,
++                               base::Unretained(this)))) {
++   if (IsWebContentsVisible()) {
++     bubble_showing_ = true;
++@@ -209,14 +209,14 @@ TabSearchPageHandler::TabSearchPageHandler(
++   BrowserWindowInterfaceChanged();
++ }
++ 
++-TabSearchPageHandler::~TabSearchPageHandler() {
+++TabSearchPageHandler_ChromiumImpl::~TabSearchPageHandler_ChromiumImpl() {
++   if (bubble_showing_) {
++     LogCloseMetrics();
++   }
++   pref_change_registrar_.Reset();
++ }
++ 
++-void TabSearchPageHandler::CloseTab(int32_t tab_id) {
+++void TabSearchPageHandler_ChromiumImpl::CloseTab(int32_t tab_id) {
++   tabs::TabInterface* const tab = GetTabInterface(tab_id);
++   if (!tab) {
++     return;
++@@ -246,7 +246,7 @@ void TabSearchPageHandler::CloseTab(int32_t tab_id) {
++   // Do not add code past this point.
++ }
++ 
++-void TabSearchPageHandler::CloseTabs(const std::vector<int32_t>& tab_ids) {
+++void TabSearchPageHandler_ChromiumImpl::CloseTabs(const std::vector<int32_t>& tab_ids) {
++   std::vector<tabs_api::NodeId> nodes;
++   std::optional<split_tabs::SplitTabId> split_id;
++   tabs::TabInterface* valid_tab = nullptr;
++@@ -294,7 +294,7 @@ void TabSearchPageHandler::CloseTabs(const std::vector<int32_t>& tab_ids) {
++   CHECK(result.has_value(), base::NotFatalUntil::M162);
++ }
++ 
++-void TabSearchPageHandler::CloseWebUiTab() {
+++void TabSearchPageHandler_ChromiumImpl::CloseWebUiTab() {
++   tabs::TabInterface* const tab =
++       tabs::TabInterface::GetFromContents(web_ui_->GetWebContents());
++   if (tab) {
++@@ -305,12 +305,12 @@ void TabSearchPageHandler::CloseWebUiTab() {
++ 
++ // Tab Search UI can also hosted inside a tab and so we still need to
++ // be able to handle browser window changes.
++-void TabSearchPageHandler::BrowserWindowInterfaceChanged() {
+++void TabSearchPageHandler_ChromiumImpl::BrowserWindowInterfaceChanged() {
++   browser_ = webui::GetBrowserWindowInterface(web_ui_->GetWebContents());
++   page_->HostWindowChanged();
++ }
++ 
++-void TabSearchPageHandler::GetProfileData(GetProfileDataCallback callback) {
+++void TabSearchPageHandler_ChromiumImpl::GetProfileData(GetProfileDataCallback callback) {
++   TRACE_EVENT0("browser", "TabSearchPageHandler:GetProfileTabs");
++   auto profile_tabs = CreateProfileData();
++   // On first run record the number of windows and tabs open for the given
++@@ -336,7 +336,7 @@ void TabSearchPageHandler::GetProfileData(GetProfileDataCallback callback) {
++   std::move(callback).Run(std::move(profile_tabs));
++ }
++ 
++-tabs::TabInterface* TabSearchPageHandler::GetTabInterface(int32_t tab_id) {
+++tabs::TabInterface* TabSearchPageHandler_ChromiumImpl::GetTabInterface(int32_t tab_id) {
++   const tabs::TabHandle handle = tabs::TabHandle(tab_id);
++   tabs::TabInterface* const tab = handle.Get();
++   if (!tab) {
++@@ -349,7 +349,7 @@ tabs::TabInterface* TabSearchPageHandler::GetTabInterface(int32_t tab_id) {
++   return tab;
++ }
++ 
++-void TabSearchPageHandler::GetIsSplit(GetIsSplitCallback callback) {
+++void TabSearchPageHandler_ChromiumImpl::GetIsSplit(GetIsSplitCallback callback) {
++   bool is_split = false;
++   GURL url = web_ui_->GetWebContents()->GetURL();
++   if (search::IsSplitViewNewTabPage(url)) {
++@@ -359,7 +359,7 @@ void TabSearchPageHandler::GetIsSplit(GetIsSplitCallback callback) {
++   std::move(callback).Run(is_split);
++ }
++ 
++-void TabSearchPageHandler::SwitchToTab(
+++void TabSearchPageHandler_ChromiumImpl::SwitchToTab(
++     tab_search::mojom::SwitchToTabInfoPtr switch_to_tab_info) {
++   tabs::TabInterface* const tab = GetTabInterface(switch_to_tab_info->tab_id);
++   if (!tab) {
++@@ -393,7 +393,7 @@ void TabSearchPageHandler::SwitchToTab(
++   }
++ }
++ 
++-void TabSearchPageHandler::OpenRecentlyClosedEntry(int32_t session_id) {
+++void TabSearchPageHandler_ChromiumImpl::OpenRecentlyClosedEntry(int32_t session_id) {
++   sessions::TabRestoreService* tab_restore_service =
++       TabRestoreServiceFactory::GetForProfile(profile_);
++   if (!tab_restore_service) {
++@@ -411,7 +411,7 @@ void TabSearchPageHandler::OpenRecentlyClosedEntry(int32_t session_id) {
++       ui::mojom::WindowOpenDisposition::kNewForegroundTab);
++ }
++ 
++-void TabSearchPageHandler::ReplaceActiveSplitTab(int32_t replacement_tab_id) {
+++void TabSearchPageHandler_ChromiumImpl::ReplaceActiveSplitTab(int32_t replacement_tab_id) {
++   tabs::TabInterface* const active_tab = browser_->GetActiveTabInterface();
++   if (active_tab->GetSplit().has_value()) {
++     const auto result = GetTabStripService(browser_)->ReplaceTabInSplit(
++@@ -421,7 +421,7 @@ void TabSearchPageHandler::ReplaceActiveSplitTab(int32_t replacement_tab_id) {
++   }
++ }
++ 
++-void TabSearchPageHandler::SaveRecentlyClosedExpandedPref(bool expanded) {
+++void TabSearchPageHandler_ChromiumImpl::SaveRecentlyClosedExpandedPref(bool expanded) {
++   profile_->GetPrefs()->SetBoolean(
++       tab_search_prefs::kTabSearchRecentlyClosedSectionExpanded, expanded);
++ 
++@@ -433,7 +433,7 @@ void TabSearchPageHandler::SaveRecentlyClosedExpandedPref(bool expanded) {
++   }
++ }
++ 
++-void TabSearchPageHandler::StartTabGroupTutorial() {
+++void TabSearchPageHandler_ChromiumImpl::StartTabGroupTutorial() {
++   // Close the tab search bubble if showing.
++   auto embedder = webui_controller_->embedder();
++   if (embedder) {
++@@ -455,14 +455,14 @@ void TabSearchPageHandler::StartTabGroupTutorial() {
++   tutorial_service->StartTutorial(tutorial_id, context);
++ }
++ 
++-void TabSearchPageHandler::MaybeShowUI() {
+++void TabSearchPageHandler_ChromiumImpl::MaybeShowUI() {
++   auto embedder = webui_controller_->embedder();
++   if (embedder) {
++     embedder->ShowUI();
++   }
++ }
++ 
++-tab_search::mojom::ProfileDataPtr TabSearchPageHandler::CreateProfileData() {
+++tab_search::mojom::ProfileDataPtr TabSearchPageHandler_ChromiumImpl::CreateProfileData() {
++   auto profile_data = tab_search::mojom::ProfileData::New();
++ 
++   std::set<DedupKey> tab_dedup_keys;
 +@@ -504,10 +504,11 @@ tab_search::mojom::ProfileDataPtr TabSearchPageHandler::CreateProfileData() {
 +   profile_data->recently_closed_section_expanded =
 +       profile_->GetPrefs()->GetBoolean(
@@ -10095,78 +10217,82 @@ index b1f9628dc27..0fc96cff693 100644
 +-  return profile_data;
 ++FilterWorkspaceSearchData(profile_, *profile_data);
 ++return profile_data;
-  }
-  
- -void TabSearchPageHandler::WalkContainer(
-@@ -174,7 +179,7 @@ index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883
-      const tabs_api::mojom::ContainerPtr& container,
-      tab_search::mojom::Window* window,
-      tab_search::mojom::ProfileData* profile_data,
--@@ -552,7 +552,7 @@ void TabSearchPageHandler::WalkContainer(
++ }
++ 
++-void TabSearchPageHandler::WalkContainer(
+++void TabSearchPageHandler_ChromiumImpl::WalkContainer(
++     const tabs_api::mojom::ContainerPtr& container,
++     tab_search::mojom::Window* window,
++     tab_search::mojom::ProfileData* profile_data,
 +@@ -552,7 +553,7 @@ void TabSearchPageHandler::WalkContainer(
-    }
-  }
-  
-@@ -183,7 +188,7 @@ index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883
-      std::vector<tab_search::mojom::RecentlyClosedTabPtr>& recently_closed_tabs,
-      std::vector<tab_search::mojom::RecentlyClosedTabGroupPtr>&
-          recently_closed_tab_groups,
--@@ -708,7 +708,7 @@ void TabSearchPageHandler::AddRecentlyClosedEntries(
++   }
++ }
++ 
++-void TabSearchPageHandler::AddRecentlyClosedEntries(
+++void TabSearchPageHandler_ChromiumImpl::AddRecentlyClosedEntries(
++     std::vector<tab_search::mojom::RecentlyClosedTabPtr>& recently_closed_tabs,
++     std::vector<tab_search::mojom::RecentlyClosedTabGroupPtr>&
++         recently_closed_tab_groups,
 +@@ -708,7 +709,7 @@ void TabSearchPageHandler::AddRecentlyClosedEntries(
-    }
-  }
-  
-@@ -192,7 +197,7 @@ index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883
-      sessions::tab_restore::Tab* tab,
-      const base::Time& close_time,
-      std::vector<tab_search::mojom::RecentlyClosedTabPtr>& recently_closed_tabs,
--@@ -741,7 +741,7 @@ bool TabSearchPageHandler::AddRecentlyClosedTab(
++   }
++ }
++ 
++-bool TabSearchPageHandler::AddRecentlyClosedTab(
+++bool TabSearchPageHandler_ChromiumImpl::AddRecentlyClosedTab(
++     sessions::tab_restore::Tab* tab,
++     const base::Time& close_time,
++     std::vector<tab_search::mojom::RecentlyClosedTabPtr>& recently_closed_tabs,
 +@@ -741,7 +742,7 @@ bool TabSearchPageHandler::AddRecentlyClosedTab(
-    return true;
-  }
-  
-@@ -201,7 +206,7 @@ index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883
-      tabs::TabInterface* tab) const {
-    auto tab_mojom_data = tab_search::mojom::Tab::New();
-    content::WebContents* contents = tab->GetContents();
--@@ -856,7 +856,7 @@ tab_search::mojom::TabPtr TabSearchPageHandler::GetTab(
++   return true;
++ }
++ 
++-tab_search::mojom::TabPtr TabSearchPageHandler::GetTab(
+++tab_search::mojom::TabPtr TabSearchPageHandler_ChromiumImpl::GetTab(
++     tabs::TabInterface* tab) const {
++   auto tab_mojom_data = tab_search::mojom::Tab::New();
++   content::WebContents* contents = tab->GetContents();
 +@@ -856,7 +857,7 @@ tab_search::mojom::TabPtr TabSearchPageHandler::GetTab(
-  }
-  
-  tab_search::mojom::RecentlyClosedTabPtr
-@@ -210,7 +215,7 @@ index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883
-                                             const base::Time& close_time) {
-    auto recently_closed_tab = tab_search::mojom::RecentlyClosedTab::New();
-    CHECK(tab->navigations.size() > 0, base::NotFatalUntil::M162);
--@@ -887,12 +887,12 @@ TabSearchPageHandler::GetRecentlyClosedTab(sessions::tab_restore::Tab* tab,
++ }
++ 
++ tab_search::mojom::RecentlyClosedTabPtr
++-TabSearchPageHandler::GetRecentlyClosedTab(sessions::tab_restore::Tab* tab,
+++TabSearchPageHandler_ChromiumImpl::GetRecentlyClosedTab(sessions::tab_restore::Tab* tab,
++                                            const base::Time& close_time) {
++   auto recently_closed_tab = tab_search::mojom::RecentlyClosedTab::New();
++   CHECK(tab->navigations.size() > 0, base::NotFatalUntil::M162);
 +@@ -887,12 +888,12 @@ TabSearchPageHandler::GetRecentlyClosedTab(sessions::tab_restore::Tab* tab,
-    return recently_closed_tab;
-  }
-  
-@@ -225,7 +230,7 @@ index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883
-      const std::vector<tabs_api::mojom::TabsEventPtr>& events) {
-    const auto* preload_state =
-        WebUIContentsPreloadState::FromWebContents(web_ui_->GetWebContents());
--@@ -915,7 +915,7 @@ void TabSearchPageHandler::OnTabEvents(
++   return recently_closed_tab;
++ }
++ 
++-tabs_api::TabStripService* TabSearchPageHandler::GetTabStripService(
+++tabs_api::TabStripService* TabSearchPageHandler_ChromiumImpl::GetTabStripService(
++     BrowserWindowInterface* browser) const {
++   return TabStripServiceFeature::From(browser)->GetTabStripService();
++ }
++ 
++-void TabSearchPageHandler::OnTabEvents(
+++void TabSearchPageHandler_ChromiumImpl::OnTabEvents(
++     const std::vector<tabs_api::mojom::TabsEventPtr>& events) {
++   const auto* preload_state =
++       WebUIContentsPreloadState::FromWebContents(web_ui_->GetWebContents());
 +@@ -915,7 +916,7 @@ void TabSearchPageHandler::OnTabEvents(
-    }
-  }
-  
-@@ -234,7 +239,7 @@ index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883
-      const tabs_api::mojom::OnNodesClosedEventPtr& event) {
-    std::vector<int> tab_ids;
-    std::set<SessionID> tab_restore_ids;
--@@ -943,7 +943,7 @@ void TabSearchPageHandler::OnNodesRemoved(
++   }
++ }
++ 
++-void TabSearchPageHandler::OnNodesRemoved(
+++void TabSearchPageHandler_ChromiumImpl::OnNodesRemoved(
++     const tabs_api::mojom::OnNodesClosedEventPtr& event) {
++   std::vector<int> tab_ids;
++   std::set<SessionID> tab_restore_ids;
 +@@ -943,7 +944,7 @@ void TabSearchPageHandler::OnNodesRemoved(
-    }
-  }
-  
-@@ -243,8 +248,15 @@ index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883
-                                           std::set<SessionID> tab_restore_ids) {
-    auto tabs_removed_info = tab_search::mojom::TabsRemovedInfo::New();
-    tabs_removed_info->tab_ids = std::move(tab_ids);
--@@ -970,7 +970,7 @@ void TabSearchPageHandler::OnTabsRemoved(std::vector<int> tab_ids,
--   page_->TabsRemoved(std::move(tabs_removed_info));
++   }
++ }
++ 
++-void TabSearchPageHandler::OnTabsRemoved(std::vector<int> tab_ids,
+++void TabSearchPageHandler_ChromiumImpl::OnTabsRemoved(std::vector<int> tab_ids,
++                                          std::set<SessionID> tab_restore_ids) {
++   auto tabs_removed_info = tab_search::mojom::TabsRemovedInfo::New();
++   tabs_removed_info->tab_ids = std::move(tab_ids);
 +@@ -967,10 +968,13 @@ void TabSearchPageHandler::OnTabsRemoved(std::vector<int> tab_ids,
 +     }
 +   }
@@ -10176,14 +10302,13 @@ index b1f9628dc27..0fc96cff693 100644
 ++  tabs_removed_info->recently_closed_tabs.clear();
 ++}
 ++page_->TabsRemoved(std::move(tabs_removed_info));
-  }
-  
- -void TabSearchPageHandler::OnTabDataChanged(
-@@ -252,7 +264,19 @@ index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883
-      const tabs_api::mojom::TabChange& event) {
-    // Ignore if the UI is hidden or the event doesn't contain
-    // relevant tab data changes.
--@@ -1000,7 +1000,7 @@ void TabSearchPageHandler::OnTabDataChanged(
++ }
++ 
++-void TabSearchPageHandler::OnTabDataChanged(
+++void TabSearchPageHandler_ChromiumImpl::OnTabDataChanged(
++     const tabs_api::mojom::TabChange& event) {
++   // Ignore if the UI is hidden or the event doesn't contain
++   // relevant tab data changes.
 +@@ -983,7 +987,10 @@ void TabSearchPageHandler::OnTabDataChanged(
 +     return;
 +   }
@@ -10197,36 +10322,75 @@ index b1f9628dc27..0fc96cff693 100644
 +     const bool is_mark_overlap = metrics_reporter_->HasLocalMark("TabUpdated");
 +     base::UmaHistogramBoolean("Tabs.TabSearch.Mojo.TabUpdated.IsOverlap",
 +@@ -1000,7 +1007,7 @@ void TabSearchPageHandler::OnTabDataChanged(
-    page_->TabUpdated(std::move(tab_update_info));
-  }
-  
-@@ -261,7 +285,7 @@ index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883
-    GURL url = web_ui_->GetWebContents()->GetURL();
-    if (!search::IsSplitViewNewTabPage(url)) {
-      return;
--@@ -1011,13 +1011,13 @@ void TabSearchPageHandler::OnSplitTabRemoved() {
++   page_->TabUpdated(std::move(tab_update_info));
++ }
++ 
++-void TabSearchPageHandler::OnSplitTabRemoved() {
+++void TabSearchPageHandler_ChromiumImpl::OnSplitTabRemoved() {
++   GURL url = web_ui_->GetWebContents()->GetURL();
++   if (!search::IsSplitViewNewTabPage(url)) {
++     return;
 +@@ -1011,13 +1018,13 @@ void TabSearchPageHandler::OnSplitTabRemoved() {
-    }
-  }
-  
-@@ -277,7 +301,7 @@ index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883
-    if (!IsWebContentsVisible()) {
-      return;
-    }
--@@ -1025,26 +1025,26 @@ void TabSearchPageHandler::NotifyTabsChanged() {
++   }
++ }
++ 
++-void TabSearchPageHandler::ScheduleDebounce() {
+++void TabSearchPageHandler_ChromiumImpl::ScheduleDebounce() {
++   if (!debounce_timer_->IsRunning()) {
++     debounce_timer_->Reset();
++   }
++ }
++ 
++-void TabSearchPageHandler::NotifyTabsChanged() {
+++void TabSearchPageHandler_ChromiumImpl::NotifyTabsChanged() {
++   if (!IsWebContentsVisible()) {
++     return;
++   }
 +@@ -1025,26 +1032,26 @@ void TabSearchPageHandler::NotifyTabsChanged() {
-    debounce_timer_->Stop();
-  }
-  
-@@ -308,7 +332,7 @@ index 70cab54616a941c58ecc2839bbb321bff334816a..7ccba719f728d3cd230a85363ba5c883
-    if (log_metrics_) {
-      base::UmaHistogramCounts1000("Tabs.TabSearch.NumTabsClosedPerInstance",
-                                   num_tabs_closed_);
--@@ -1053,11 +1053,11 @@ void TabSearchPageHandler::LogCloseMetrics() {
++   debounce_timer_->Stop();
++ }
++ 
++-void TabSearchPageHandler::OnVisibilityChanged(content::Visibility visibility) {
+++void TabSearchPageHandler_ChromiumImpl::OnVisibilityChanged(content::Visibility visibility) {
++   if (bubble_showing_ && visibility == content::Visibility::HIDDEN) {
++     LogCloseMetrics();
++   }
++ }
++ 
++-bool TabSearchPageHandler::IsWebContentsVisible() {
+++bool TabSearchPageHandler_ChromiumImpl::IsWebContentsVisible() {
++   auto visibility = web_ui_->GetWebContents()->GetVisibility();
++   return visibility == content::Visibility::VISIBLE ||
++          visibility == content::Visibility::OCCLUDED;
++ }
++ 
++-void TabSearchPageHandler::BeforeBubbleWidgetShowed() {
+++void TabSearchPageHandler_ChromiumImpl::BeforeBubbleWidgetShowed() {
++   NotifyTabsChanged();
++   bubble_showing_ = true;
++   action_ = TabSearchCloseAction::kNoAction;
++   num_tabs_closed_ = 0;
++ }
++ 
++-void TabSearchPageHandler::LogCloseMetrics() {
+++void TabSearchPageHandler_ChromiumImpl::LogCloseMetrics() {
++   if (log_metrics_) {
++     base::UmaHistogramCounts1000("Tabs.TabSearch.NumTabsClosedPerInstance",
++                                  num_tabs_closed_);
 +@@ -1053,11 +1060,11 @@ void TabSearchPageHandler::LogCloseMetrics() {
-    bubble_showing_ = false;
-  }
-  
++   bubble_showing_ = false;
++ }
++ 
++-void TabSearchPageHandler::SetTimerForTesting(
+++void TabSearchPageHandler_ChromiumImpl::SetTimerForTesting(
++     std::unique_ptr<base::RetainingOneShotTimer> timer) {
++   debounce_timer_ = std::move(timer);
++   debounce_timer_->Start(
++       FROM_HERE, kTabsChangeDelay,
++-      base::BindRepeating(&TabSearchPageHandler::NotifyTabsChanged,
+++      base::BindRepeating(&TabSearchPageHandler_ChromiumImpl::NotifyTabsChanged,
++                           base::Unretained(this)));
++ }
 diff --git a/rewrite/chrome/browser/autocomplete/tab_matcher_desktop.cc.yaml b/rewrite/chrome/browser/autocomplete/tab_matcher_desktop.cc.yaml
 new file mode 100644
 index 00000000000..f0d551dd53a
@@ -10338,46 +10502,96 @@ index 1ae08f6095f..02834d76a55 100644
 +        });
 +        return range;
 diff --git a/rewrite/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc.yaml b/rewrite/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc.yaml
-index 992b81e1024..2c885268ae7 100644
---- a/rewrite/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..2c885268ae74fc9f5c2b06af4cf66452758e220e
+--- /dev/null
 +++ b/rewrite/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc.yaml
-@@ -5,13 +5,15 @@
- 
- substitutions:
-   - description: |
--      Use the vertical tab layout when vertical tabs are enabled.
+@@ -0,0 +1,23 @@
++# Copyright (c) 2026 The Brave Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |
 +      Hide tabs of inactive Frankenbrowser workspaces, then use the vertical
 +      tab layout when vertical tabs are enabled.
- 
-       Regex because the call is in the middle of a long function that
-       preempt_function_impl would have to replace wholesale.
-     add_before_line:
-       line: 'return CalculateTabBounds(tab_widths, available_width);'
-       code: |2-
++
++      Regex because the call is in the middle of a long function that
++      preempt_function_impl would have to replace wholesale.
++    add_before_line:
++      line: 'return CalculateTabBounds(tab_widths, available_width);'
++      code: |2-
 +          FillWorkspaceInfo(tab_widths);
-           if (use_vertical_tabs_) {
-             FillGroupInfo(tab_widths);
-             FillNestingInfo(tab_widths);
++          if (use_vertical_tabs_) {
++            FillGroupInfo(tab_widths);
++            FillNestingInfo(tab_widths);
++            return tabs::CalculateVerticalTabBounds(
++                tab_widths, available_width,
++                GetBraveTabStrip()->ShouldShowPinnedTabsInGrid());
++          }
 diff --git a/rewrite/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h.yaml b/rewrite/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h.yaml
-index 5a1625edd6f..236d86016c5 100644
---- a/rewrite/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..236d86016c55cc0532dc375bc525595e41c2ee76
+--- /dev/null
 +++ b/rewrite/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h.yaml
-@@ -27,6 +27,7 @@ substitutions:
-     add_to_protected:
-       class_name: TabStripLayoutHelper
-       code: |-
+@@ -0,0 +1,36 @@
++# Copyright (c) 2026 The Brave Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |
++      Add getters and setters for the vertical and tree tab modes
++    add_to_public:
++      class_name: TabStripLayoutHelper
++      code: |
++        void set_use_vertical_tabs(bool vertical) { use_vertical_tabs_ = vertical; }
++        void set_tab_strip(TabStrip* tab_strip) { tab_strip_ = tab_strip; }
++        void set_use_tree_tabs(bool tree) { use_tree_tabs_ = tree; }
++
++        std::map<tab_groups::TabGroupId, gfx::Rect>& group_header_ideal_bounds() {
++          return group_header_ideal_bounds_;
++        }
++        BraveTabStrip* GetBraveTabStrip();
++
++  - description: Let BraveTabContainer reach the private vertical tab state.
++    add_friend:
++      class_name: TabStripLayoutHelper
++      friend_type: class BraveTabContainer
++
++  - description: Add the vertical tab methods and state.
++    add_to_protected:
++      class_name: TabStripLayoutHelper
++      code: |-
 +        void FillWorkspaceInfo(std::vector<TabWidthConstraints>& tab_widths);
-         void FillGroupInfo(std::vector<TabWidthConstraints>& tab_widths);
-         void FillNestingInfo(std::vector<TabWidthConstraints>& tab_widths);
- 
++        void FillGroupInfo(std::vector<TabWidthConstraints>& tab_widths);
++        void FillNestingInfo(std::vector<TabWidthConstraints>& tab_widths);
++
++        bool use_vertical_tabs_ = false;
++        bool use_tree_tabs_ = false;
++        raw_ptr<TabStrip> tab_strip_ = nullptr;
 diff --git a/rewrite/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc.yaml b/rewrite/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc.yaml
-index d67f4d90628..df568cae6a9 100644
---- a/rewrite/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..df568cae6a91df225c4357a3916da3751a99c0ac
+--- /dev/null
 +++ b/rewrite/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc.yaml
-@@ -12,3 +12,28 @@ substitutions:
-     rename_class:
-       class_name: TabSearchPageHandler
-       rename: TabSearchPageHandler_ChromiumImpl
+@@ -0,0 +1,39 @@
++# Copyright (c) 2026 The Brave Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      Rename TabSearchPageHandler so Brave can subclass it.
++
++      The chromium_src shadow implements the Brave TabSearchPageHandler on top
++      of TabSearchPageHandler_ChromiumImpl.
++    rename_class:
++      class_name: TabSearchPageHandler
++      rename: TabSearchPageHandler_ChromiumImpl
 +
 +  - description: Filter tab search snapshots by the active workspace.
 +    regex:
@@ -10428,17 +10642,14 @@ index 23045f3cb02..28903c4f4bc 100644
  
    if (enable_traffic_control) {
 diff --git a/ui/webui/resources/BUILD.gn b/ui/webui/resources/BUILD.gn
-index 899f2a9b80e..993d1a1a7d9 100644
+index cf819f5851a2c7e7e34fd8a198f2db28ccc7b355..085d1848d5680638b843555c9c22ac06ee48e816 100644
 --- a/ui/webui/resources/BUILD.gn
 +++ b/ui/webui/resources/BUILD.gn
-@@ -339,6 +339,7 @@ leo_icons_sources = [
+@@ -338,6 +338,7 @@
    "hand-coins.svg",
    "hand-raised.svg",
    "hearts.svg",
 +  "heart-outline.svg",
    "help-outline.svg",
-   "hierarchy-structure.svg",
-   "highlight.svg",
--- 
-2.56.0
-
+   "history.svg",
+   "idea.svg",

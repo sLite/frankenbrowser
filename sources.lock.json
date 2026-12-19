@@ -1,6 +1,6 @@
 {
   "project": "frankenbrowser",
-  "recorded_on": "2026-11-29",
+  "recorded_on": "2026-12-19",
   "repositories": [
     {
       "name": "zen",
@@ -14,30 +14,30 @@
       "name": "brave-core",
       "path": "brave/src/brave",
       "url": "https://github.com/brave/brave-core.git",
-      "revision": "68f2e67d4c95c6027105aa144cc1985911270dd2",
-      "branch_at_checkout": "v1.102.48",
+      "revision": "a61ae2c6f75a853994d21e1b313acdfa2565f8fd",
+      "branch_at_checkout": "v1.101.67",
       "shallow": true,
-      "history_note": "Deepened by 200 commits for release timestamp generation; still shallow"
+      "history_note": "Stable tag cloned with depth 250"
     }
   ],
   "engine_dependencies": {
     "chromium": {
-      "version": "159.0.8154.34",
+      "version": "159.0.8154.113",
       "url": "https://chromium.googlesource.com/chromium/src.git",
-      "status": "source, DEPS and pinned toolchains synchronized for Brave nightly v1.102.48 (brave-core 68f2e67); the 9-patch implementation passed the policy suites (plain and sanitized), the component build and the focused service (20), container (72) and browser (63 tests, 70 runs) suites; production Release RPM 1.102.48-1 (PGO/ThinLTO) passed the service (20), container (72) and browser (62) suites, an install and sandboxed startup check in a fresh openSUSE Tumbleweed container, and was published to the daniel Gitea registry with remote content verified",
-      "revision": "4deb883708d3d25100c5aac2148aafc95dae95ac"
+      "status": "Brave Stable v1.101.67. Verified the M159 fix for CVE-2026-155242. Component and production Release builds passed focused tests with semantic tab search skipped because local AI was disabled. RPM 1.101.67-1 (PGO/ThinLTO) published to Gitea with remote content verified.",
+      "revision": "d5259508ce2741a8a95a777bc5322901f84ffbf2"
     },
     "firefox": {
       "version": "160.0",
       "status": "not downloaded; optional Zen reference build only"
     }
   },
-  "brave_version": "1.102.48",
+  "brave_version": "1.101.67",
   "implementation": {
     "repository": "brave/src/brave",
     "branch": "frankenbrowser",
-    "revision": "12ad8dd7c7de252d944641783abf14e41751655c",
-    "tree": "bba8014213c6dd47303491c232f52b6bc498e292",
+    "revision": "c85d4d9f92c4cf841936d562b13dce2573275666",
+    "tree": "aa6ab717b5ed82e694fa403b9baff0755aee3825",
     "patches": [
       "patches/0001-Add-Linux-packaging-branding-and-launcher-for-Frankenbrowser.patch",
       "patches/0002-Use-Chromium-services-in-builds-without-Brave-credentials.patch",

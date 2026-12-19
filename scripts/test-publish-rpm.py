@@ -147,11 +147,18 @@ class PublicationTest(unittest.TestCase):
         evidence = self.root / 'validation.json'
         evidence.write_text(json.dumps(receipt))
         publisher.validate_receipt(evidence, lock, self.metadata, publisher.sha256_file(self.rpm))
-        receipt['checks']['rpm_smoke'] = False
-        evidence.write_text(json.dumps(receipt))
-        with self.assertRaisesRegex(publisher.PublishError, 'must all pass'):
-            publisher.validate_receipt(evidence, lock, self.metadata, publisher.sha256_file(self.rpm))
-        receipt['checks']['rpm_smoke'] = True
+        for name in ('policy', 'service', 'containers', 'browser'):
+            for value in (False, None):
+                with self.subTest(name=name, value=value):
+                    if value is None:
+                        del receipt['checks'][name]
+                    else:
+                        receipt['checks'][name] = value
+                    evidence.write_text(json.dumps(receipt))
+                    with self.assertRaisesRegex(publisher.PublishError, 'must all pass'):
+                        publisher.validate_receipt(evidence, lock, self.metadata,
+                                                   publisher.sha256_file(self.rpm))
+                    receipt['checks'][name] = True
         evidence.write_text(json.dumps(receipt))
         with self.assertRaisesRegex(publisher.PublishError, 'exact RPM'):
             publisher.validate_receipt(evidence, lock, self.metadata, 'c' * 64)
@@ -170,6 +177,44 @@ class PublicationTest(unittest.TestCase):
                    'rpm': self.metadata, 'source': source, 'build': build,
                    'checks': {name: True for name in publisher.REQUIRED_CHECKS}}
         return lock, receipt
+
+    def test_verify_only_does_not_read_credentials_or_contact_registry(self):
+        lock, receipt = self.production_receipt()
+        report = self.root / 'validation.json'
+        report.write_text(json.dumps(receipt))
+        with mock.patch.object(sys, 'argv', ['publish-rpm.py', str(self.rpm),
+                                            '--source-lock', str(lock), '--verify-only',
+                                            '--validation-report', str(report)]), \
+                mock.patch.object(publisher, 'rpm_metadata', return_value=self.metadata), \
+                mock.patch.object(publisher.Settings, 'load') as settings:
+            self.assertEqual(publisher.main(), 0)
+            settings.assert_not_called()
+        self.assertEqual(self.server.requests, [])
+
+    def test_publish_command_validates_uploads_and_records_verified_content(self):
+        lock, receipt = self.production_receipt()
+        report = self.root / 'validation.json'
+        record = self.root / 'published.json'
+        report.write_text(json.dumps(receipt))
+        with mock.patch.object(sys, 'argv', ['publish-rpm.py', str(self.rpm),
+                                            '--source-lock', str(lock), '--record', str(record),
+                                            '--validation-report', str(report)]), \
+                mock.patch.object(publisher, 'rpm_metadata', return_value=self.metadata), \
+                mock.patch.object(publisher.Settings, 'load', return_value=self.settings), \
+                mock.patch('sys.stdout', new_callable=io.StringIO):
+            self.assertEqual(publisher.main(), 0)
+            self.assertEqual(json.loads(record.read_text())['status'], 'published')
+            self.assertEqual(publisher.main(), 0)
+            self.assertEqual(json.loads(record.read_text())['status'], 'already_published')
+        self.assertEqual(self.server.puts, 1)
+
+    def test_receipt_rejects_build_configuration_from_wrong_release(self):
+        lock, receipt = self.production_receipt()
+        report = self.root / 'validation.json'
+        receipt['build']['rpm_release'] = 2
+        report.write_text(json.dumps(receipt))
+        with self.assertRaisesRegex(publisher.PublishError, 'Build configuration'):
+            publisher.validate_receipt(report, lock, self.metadata, publisher.sha256_file(self.rpm))
 
     def test_release_publication_requires_pgo_and_thinlto_evidence(self):
         lock, receipt = self.production_receipt()
@@ -190,6 +235,8 @@ class PublicationTest(unittest.TestCase):
                 mock.patch('sys.stdout', new_callable=io.StringIO) as stdout:
             self.assertEqual(publisher.main(), 0)
         template = json.loads(stdout.getvalue())
+        self.assertEqual(template['checks'], {'policy': False, 'service': False,
+                                              'containers': False, 'browser': False})
         self.assertEqual(template['build'], receipt['build'])
         self.assertFalse(any(template['checks'].values()))
         self.assertEqual(self.server.requests, [])

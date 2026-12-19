@@ -52,6 +52,18 @@ class UpgradePrecheckTest(unittest.TestCase):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_root_only_checkout_can_discover_updates(self):
+        self.core.parents[1].rename(self.directory / 'unused')
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_partial_source_tree_cannot_fall_back_to_parent_repository(self):
+        self.core.rename(self.directory / 'unused')
+        self.core.mkdir()
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Brave fork: checkout is missing or incomplete', result.stdout)
+
     def test_root_edits_are_preserved(self):
         (self.root / 'uncommitted.txt').write_text('Keep this work')
         result = self.check()

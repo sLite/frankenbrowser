@@ -12,7 +12,7 @@ BUILD_SCRIPTS = {
     'build-browser.py', 'run-workspace-tests.py', 'test-browser-workspaces.py',
     'verify-after-current-build.py', 'sync.ts', 'autoninja.py',
     'autoninja', 'ninja', 'siso',
-    'build-rpm.py', 'publish-rpm.py',
+    'build-rpm.py', 'publish-rpm.py', 'release.py', 'release_worker.py',
 }
 
 
@@ -75,10 +75,14 @@ def main():
     args = parser.parse_args()
     root = args.root.resolve()
     try:
-        for path, label in [(root, 'project'),
-                            (root / 'brave/src/brave', 'Brave fork')]:
-            if not path.is_dir():
-                raise RuntimeError(f'{label}: checkout is missing')
+        checkouts = [(root, 'project')]
+        # A root-only checkout can discover updates before downloading Brave.
+        brave = root / 'brave'
+        if brave.exists() or brave.is_symlink():
+            checkouts.append((brave / 'src/brave', 'Brave fork'))
+        for path, label in checkouts:
+            if not (path / '.git').exists():
+                raise RuntimeError(f'{label}: checkout is missing or incomplete')
             reason = check_checkout(path, label)
             if reason:
                 raise RuntimeError(reason)

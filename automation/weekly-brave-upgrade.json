@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "automation_id": null,
-  "name": "Weekly Frankenbrowser Brave upgrade",
+  "name": "Weekly Frankenbrowser Stable upgrade",
   "provider": "codex",
   "workspace_path": "/home/daniel/git/frankenbrowser",
   "timezone": "Europe/Vienna",
@@ -14,7 +14,7 @@
     "timeoutSeconds": 60
   },
   "prompt_file": "automation/weekly-brave-upgrade.prompt.md",
-  "prompt_sha256": "38a36303d7ce8040a45d0d334648b0ce44950b4ae91e42a7e3319adf73093f21",
+  "prompt_sha256": "08b49c2b8502259d93ae7a54457aa5ff8fc2325d8f70e17396b73edf0bdbe737",
   "runbook": "docs/upstream-upgrades.md",
   "publication": {
     "registry": "Gitea RPM",
@@ -23,5 +23,5 @@
     "validation_required": true,
     "runbook": "docs/rpm-publishing.md"
   },
-  "registration": "Not registered in Orca yet. Register it with the Orca CLI, then record the returned automation ID here."
+  "registration": "Inactive template. No schedule is registered by the project."
 }

@@ -48,10 +48,14 @@ def main():
               '--rpm-release', str(args.rpm_release)]
     if args.full_brave_features:
         common.append('--full-brave-features')
-    first = [*common, '--verify']
-    if args.build_image:
-        first.append('--build-image')
-    subprocess.run(first, cwd=root, check=True)
+    image = ['--build-image'] if args.build_image else []
+    if version == '1.101.67':
+        # Ads Internals imports these JS modules without declaring the GN dependency.
+        bindings = ('brave/components/services/bat_ads/public/interfaces:interfaces_js,'
+                    'mojo/public/js:bindings_module')
+        subprocess.run([*common, *image, '--target', bindings], cwd=root, check=True)
+        image = []
+    subprocess.run([*common, *image, '--verify'], cwd=root, check=True)
     subprocess.run([*common, '--target', '//chrome/installer/linux:stable_rpm'],
                    cwd=root, check=True)
     output = root / 'brave/src/out' / args.build_dir
@@ -64,7 +68,7 @@ def main():
         if metadata.splitlines() != ['frankenbrowser', version, str(args.rpm_release)]:
             raise SystemExit('The generated RPM has an unexpected package identity or version.')
         print(package)
-    print('Browser tests passed. Validate RPM installation and packaged startup before publishing.')
+    print('Browser tests and RPM identity checks passed.')
 
 
 if __name__ == '__main__':

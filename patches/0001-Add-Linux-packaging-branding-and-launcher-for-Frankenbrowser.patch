@@ -11,23 +11,6 @@ release to increase for fork updates.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- app/linux/BUILD.gn                            |  4 +-
- build/commands/lib/start.js                   |  5 +-
- build/config.gni                              | 16 +++++
- build/linux/BUILD.gn                          |  5 +-
- .../chrome/common/chrome_constants.cc         | 10 +++
- .../chrome/common/chrome_paths_linux.cc       | 19 ++++--
- .../brave-browser/chromium-browser.info       | 20 +++---
- .../common/brave-origin/chromium-browser.info |  2 +-
- .../installer/linux/common/installer.py       | 66 +++++++++++++++++++
- .../chrome/installer/linux/common/wrapper     | 47 +++++++++++++
- installer/linux/sources.gni                   |  7 +-
- patches/chrome-installer-linux-BUILD.gn.patch | 14 ++--
- .../chrome-installer-linux-rpm-build.py.patch |  9 ---
- rewrite/chrome/installer/linux/BUILD.gn.yaml  | 12 ++--
- 14 files changed, 189 insertions(+), 47 deletions(-)
- create mode 100644 chromium_src/chrome/installer/linux/common/wrapper
-
 diff --git a/app/linux/BUILD.gn b/app/linux/BUILD.gn
 index f5f4870ade3..87e9f219349 100644
 --- a/app/linux/BUILD.gn
@@ -469,10 +452,17 @@ index 28c986b6cd2..19fa8d6c5ad 100644
   
   # On ChromeOS, system services depend on real ANGLE libraries rather than dummy
 diff --git a/patches/chrome-installer-linux-rpm-build.py.patch b/patches/chrome-installer-linux-rpm-build.py.patch
-index 5bd53098309..93b20f313cf 100644
+index 5bd530983099e44e7006161e1c5d6c79f05f7173..712d6f3b06edafe36cf9d26acbc6b9e19dac81f3 100644
 --- a/patches/chrome-installer-linux-rpm-build.py.patch
 +++ b/patches/chrome-installer-linux-rpm-build.py.patch
-@@ -18,12 +18,3 @@ index 874f0cccc5d332309e1bf2cab520ab69a09dd1b9..6385841e448cbe64322c093bebb8dcd6
+@@ -1,5 +1,5 @@
+ diff --git a/chrome/installer/linux/rpm/build.py b/chrome/installer/linux/rpm/build.py
+-index 874f0cccc5d332309e1bf2cab520ab69a09dd1b9..6385841e448cbe64322c093bebb8dcd6a8e5333a 100755
++index 874f0cccc5d332309e1bf2cab520ab69a09dd1b9..98d4b2ae23235ad10d8823fd6cabdb2a7459e804 100755
+ --- a/chrome/installer/linux/rpm/build.py
+ +++ b/chrome/installer/linux/rpm/build.py
+ @@ -31,6 +31,7 @@ def gen_spec(
+@@ -18,12 +18,3 @@
   
       staging_dir = output_dir / f"rpm-staging-{channel}"
       tmp_file_dir = output_dir / f"rpm-tmp-{channel}"
@@ -515,6 +505,3 @@ index 60edb345a1f..c7b0067beca 100644
  
    - description: Build the Brave sandbox before stripping it.
      add_literal_to_list:
--- 
-2.56.0
-

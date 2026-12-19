@@ -2,6 +2,7 @@
 """Run the focused workspace suites from the component browser build."""
 
 import argparse
+import os
 from pathlib import Path
 import re
 import shlex
@@ -29,7 +30,12 @@ def main():
                          'python3 build/linux/build-browser.py --target brave,'
                          + ','.join(targets))
     artifacts = root / 'artifacts/tests' / args.build_dir
-    artifacts.mkdir(parents=True, exist_ok=True)
+    attempt = os.environ.get('FRANKEN_TEST_ATTEMPT')
+    if attempt:
+        if not re.fullmatch(r'[0-9a-f]{16}', attempt):
+            parser.error('Invalid test attempt ID')
+        artifacts = artifacts / attempt
+    artifacts.mkdir(parents=True, exist_ok=not attempt)
     commands = []
     for target in targets:
         command = [str(output / target), '--test-launcher-jobs=1',
